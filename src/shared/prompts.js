@@ -91,8 +91,8 @@
       'Pour CHAQUE clip, donne :',
       '- "title" : 3 à 6 mots, pour l\'équipe.',
       '- "action" : une phrase : ce qui se passe et pourquoi c\'est captivant.',
-      '- "image" : en FRANÇAIS, l\'image fixe de DÉPART du clip, très précise (2 à 4 phrases) : qui est où, qui tient quoi et avec quelle main, ingrédients et ustensiles visibles et leur place, cadrage (plan large / plan rapproché / gros plan), expressions. Le geste est déjà commencé. Aucun texte dans l\'image.',
-      '- "grok" : en ANGLAIS, le prompt vidéo prêt à coller dans Grok, court et essentiel (60 à 110 mots), structuré ainsi : « 6-second vertical 9:16 animation from the reference image. Keep the exact characters, outfits, kitchen and lighting. » puis « 0–2s — … », « 2–4s — … », « 4–6s — … » (qui fait quoi, avec quelle main, le mouvement précis, l\'état final), puis 1 ou 2 contraintes utiles à CE clip (mains, objets, continuité), puis « Camera: … » (fixe par défaut ; léger push-in seulement pour un moment fort ou gourmand) et « Audio: … » (bruitages réalistes de cuisine liés aux gestes, ambiance discrète ; no dialogue, no music).',
+      '- "image" : en FRANÇAIS, l\'image fixe de DÉPART du clip, SIMPLE et précise, 2 phrases courtes maximum (40 mots max) : le cadrage, qui fait quoi avec quoi, l\'expression. Seulement l\'essentiel visible, pas de détails inutiles.',
+      '- "grok" : en ANGLAIS, le prompt vidéo prêt à coller dans Grok, LE PLUS SIMPLE POSSIBLE (35 à 60 mots), exactement sur ce modèle :\n  « 0–2s: [une action simple]. 2–4s: [une action simple]. 4–6s: [résultat final]. Camera: locked (ou slow push-in pour un moment fort). Audio: [1 ou 2 bruitages], no dialogue, no music. »\n  Une phrase courte par plage, des verbes concrets. Ne décris PAS les personnages ni le décor (l\'image de référence suffit).',
       '- "bubble" : bulle de quantité SANS MOT, emoji + chiffres (ex. "🧈 120 g", "🥚 × 2", "🔥 180 °C ⏱️ 12 min"), seulement quand le clip ajoute un ingrédient dosé ou montre une cuisson ; sinon "".',
       '- "sfx" : le bruitage clé du clip en quelques mots.',
       '',
@@ -115,7 +115,7 @@
       'Clip ' + (i + 1) + ' actuel :', JSON.stringify(ep.clips[i] || {}, null, 1),
       '',
       'Réécris UNIQUEMENT le clip ' + (i + 1) + (instruction ? ' en suivant cette consigne : ' + instruction : ' pour le rendre plus fort, plus clair et plus facile à générer') + '.',
-      'Garde la continuité avec le clip précédent et le suivant. Mêmes règles : image de départ en français précise, prompt Grok en anglais 60 à 110 mots avec plages 0–2s / 2–4s / 4–6s, Camera, Audio (no dialogue, no music).',
+      'Garde la continuité avec le clip précédent et le suivant. Mêmes règles : image de départ en 2 phrases courtes, prompt Grok en anglais de 35 à 60 mots sur le modèle « 0–2s: … 2–4s: … 4–6s: … Camera: … Audio: …, no dialogue, no music. »',
       'Réponds UNIQUEMENT avec un bloc de code JSON : {"title":"","action":"","image":"","grok":"","bubble":"","sfx":""}'
     ].join('\n');
   }
@@ -128,7 +128,7 @@
       '- le clip 1 doit plonger dans le drama à 0 s (aucune intro calme) ;',
       '- chaque clip : une seule action simple faisable en 6 s par Grok, mains et objets crédibles, continuité exacte avec le clip suivant ;',
       '- recette juste (aucun ingrédient ajouté, étapes dans l\'ordre), vocabulaire de cuisinier précis, français impeccable ;',
-      '- prompts Grok en anglais, 60 à 110 mots, plages 0–2s / 2–4s / 4–6s, Camera, Audio (no dialogue, no music) ;',
+      '- SIMPLIFIE : image de départ en 2 phrases courtes max ; prompt Grok en anglais de 35 à 60 mots, modèle « 0–2s: … 2–4s: … 4–6s: … Camera: … Audio: …, no dialogue, no music. », sans décrire les personnages ni le décor ;',
       '- le dernier clip récompense : résultat ultra appétissant + réaction.',
       '',
       JSON.stringify({ title: ep.title, kind: ep.kind, drama: ep.drama, clips: ep.clips }, null, 1),
@@ -153,17 +153,12 @@
   /** Prompt image (ChatGPT) d'un clip. refs = libellés des images jointes, dans l'ordre. */
   function imagePrompt(ep, i, refs) {
     const c = (ep.clips || [])[i] || {};
-    const N = (ep.clips || []).length;
-    const refTxt = (refs && refs.length) ? 'Images jointes, dans l\'ordre : ' + refs.join(', ') + '. Reproduis EXACTEMENT Basil, Coco et la cuisine des références (visages, fourrure, couleurs, tabliers, toques, logos BC), sans changer aucun détail.' : 'Reproduis exactement Basil et Coco tels que décrits.';
+    const prev = i > 0 && refs && refs.some(r => /clip précédent/.test(r));
     return [
-      'Génère UNE image (pas de collage, pas de planche) : image de départ du clip ' + (i + 1) + '/' + N + ' de la vidéo « ' + (ep.title || 'Basil et Coco') + ' ».',
-      String(c.image || '').trim(),
-      refTxt,
-      (i > 0 && refs && refs.some(r => /clip précédent/.test(r))) ? 'Continuité : même cuisine, mêmes ustensiles et ingrédients à la même place que dans l\'image du clip précédent, la préparation dans l\'état où elle était à la fin du clip précédent.' : '',
-      GENDER.replace('RÈGLE ABSOLUE : ', ''),
-      'Style : ' + STYLE + ' Expressions très lisibles, textures de nourriture bien visibles.',
-      c.bubble ? 'Bulle ronde style dessin animé, nette et lisible, avec uniquement : « ' + c.bubble + ' » (emoji + chiffres, aucun mot).' : 'Aucun texte, aucune lettre, aucun logo ajouté dans l\'image.',
-      'Format vertical 9:16, personnages entiers ou bien cadrés, visages jamais coupés.'
+      'Génère cette image : ' + String(c.image || '').trim(),
+      (refs && refs.length) ? 'Garde exactement Basil, Coco et la cuisine des images jointes.' + (prev ? ' Même état et même place des objets que l\'image du clip précédent.' : '') : '',
+      'Basil et Coco sont deux garçons. Style 3D cinéma chaleureux. Format vertical 9:16.',
+      c.bubble ? 'Une bulle ronde avec uniquement « ' + c.bubble + ' ».' : 'Aucun texte.'
     ].filter(Boolean).join('\n');
   }
 
@@ -171,7 +166,7 @@
   function grokPrompt(ep, i) {
     const c = (ep.clips || [])[i] || {};
     if (String(c.grok || '').trim()) return String(c.grok).trim();
-    return '6-second vertical 9:16 animation from the reference image. Keep the exact characters, outfits, kitchen and lighting.\n0–6s — ' + (c.action || '') + '\nExactly two arms and two hands per chef. No morphing, no objects appearing or disappearing.\nCamera: locked.\nAudio: natural kitchen sounds' + (c.sfx ? ' (' + c.sfx + ')' : '') + ', quiet ambience. No dialogue, no music.';
+    return '0–6s: ' + (c.action || '') + ' Camera: locked. Audio: ' + (c.sfx || 'kitchen sounds') + ', no dialogue, no music.';
   }
 
   /** Montage par ChatGPT : les clips sont joints dans l'ordre, ChatGPT renvoie un lien de téléchargement. */
@@ -209,11 +204,12 @@
   /** Petits contrôles automatiques d'un clip (affichés comme voyants). */
   function checkClip(ep, i) {
     const c = (ep.clips || [])[i] || {}; const warn = [];
-    if (!c.image || c.image.length < 60) warn.push('Image trop vague');
+    if (!c.image || c.image.length < 40) warn.push('Image trop vague');
+    else if (c.image.split(/\s+/).length > 55) warn.push('Image trop détaillée (vise 2 phrases)');
     if (!c.grok) warn.push('Prompt Grok manquant');
     else {
       const w = c.grok.split(/\s+/).length;
-      if (w > 150) warn.push('Prompt Grok long (' + w + ' mots)');
+      if (w > 75) warn.push('Prompt Grok trop long (' + w + ' mots, vise 35–60)');
       if (!/0\s*[–-]\s*\d/.test(c.grok)) warn.push('Pas de plages de secondes');
       if (!/audio/i.test(c.grok)) warn.push('Audio non précisé');
       if (/\b(she|her)\b/i.test(c.grok)) warn.push('« she/her » : Coco est un garçon');

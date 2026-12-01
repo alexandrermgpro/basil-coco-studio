@@ -58,7 +58,7 @@ test('prompt storyboard : drama à 0 s, nombre de clips, garçons, JSON', () => 
   assert.match(t, /DEUX GARÇONS/);
   assert.match(t, /Exactement 5 clips/);
   const img = P.imagePrompt({ title: 'Cookies', clips: [{ image: 'Basil rattrape le saladier.' }, { image: 'x', bubble: '🧈 120 g' }] }, 1, ['référence de Basil', 'l\'image du clip précédent']);
-  assert.match(img, /clip 2\/2/); assert.match(img, /Continuité/); assert.match(img, /🧈 120 g/); assert.match(img, /9:16/);
+  assert.match(img, /^Génère cette image : x/); assert.match(img, /clip précédent/); assert.match(img, /🧈 120 g/); assert.match(img, /9:16/);
 });
 
 test('lecture des réponses ChatGPT (bloc de code, texte autour, guillemets typographiques)', () => {

@@ -176,7 +176,7 @@
       '<label class="f"><span>🎥 Prompt Grok Imagine <span class="h">(anglais, 6 s)</span></span><textarea class="mono" data-cf="grok" rows="9">' + esc(c.grok) + '</textarea><span class="wc">' + words + ' mots</span></label>' +
       '<label class="f">🔊 Bruitage clé<input type="text" data-cf="sfx" value="' + esc(c.sfx) + '"></label>' +
       '<div class="row"><input type="text" id="rwInstr" placeholder="' + (i === 0 ? 'Ex. hook encore plus choc, plus drôle…' : 'Ex. plus drôle, Coco fait tomber la farine…') + '" style="flex:1;min-width:180px"><button class="btn" data-act="rewrite"' + (S.busy.rw ? ' disabled' : '') + '>' + (S.busy.rw ? '<span class="spin"></span>' : '↻') + ' Réécrire ce clip</button></div>' +
-      (i === 0 ? '<div class="chips">' + ['Hook plus choc', 'Plus drôle', 'Plus gourmand', 'Plus mystérieux'].map(x => '<button class="chip" data-quick="' + esc(x) + '" style="padding:5px 12px;font-size:.8rem">⚡ ' + x + '</button>').join('') + '</div>' : '') +
+      '<div class="chips">' + (i === 0 ? ['Plus simple', 'Hook plus choc', 'Plus drôle', 'Plus gourmand'] : ['Plus simple', 'Plus drôle', 'Plus clair']).map(x => '<button class="chip" data-quick="' + esc(x) + '" style="padding:5px 12px;font-size:.8rem">⚡ ' + x + '</button>').join('') + '</div>' +
       '<div class="row"><button class="btn sm" data-act="copyImg">Copier le prompt image</button><button class="btn sm" data-act="copyGrok">Copier le prompt Grok</button><button class="btn sm ghost" data-act="review"' + (S.busy.review ? ' disabled' : '') + '>' + (S.busy.review ? '<span class="spin"></span> Relecture…' : '🔎 Relire tout avec ChatGPT') + '</button></div>' +
       '<p class="tiny muted">Références jointes à l\'image : ' + refs.join(', ') + '.</p></div></div>';
   }
