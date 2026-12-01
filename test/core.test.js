@@ -53,7 +53,7 @@ test('références jointes : personnages, décor, puis image du clip précédent
 test('prompt storyboard : drama à 0 s, nombre de clips, garçons, JSON', () => {
   const t = P.storyboardPrompt({ kind: 'recette', drama: 'catastrophe', tone: 'comique', intensity: 3, nClips: 5, title: 'Cookies' });
   assert.match(t, /30 secondes : 5 clips de 6 secondes/);
-  assert.match(t, /Clip 1 \(0–6 s\) : LE DRAMA ÉCLATE/);
+  assert.match(t, /Clip 1 \(0–6 s\) : LE HOOK/);
   assert.match(t, /Clip 5 \(24–30 s\) : RÉSOLUTION/);
   assert.match(t, /DEUX GARÇONS/);
   assert.match(t, /Exactement 5 clips/);
