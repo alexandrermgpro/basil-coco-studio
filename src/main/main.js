@@ -56,8 +56,9 @@ function createWindow() {
   win.webContents.on('did-attach-webview', (_e, wc) => {
     try { wc.setBackgroundThrottling(false); } catch (_) {}
     try { wc.setUserAgent(app.userAgentFallback); } catch (_) {}
-    // Les fenêtres de connexion (Google, X, Apple) ont aussi un navigateur Chrome standard
-    wc.on('did-create-window', (w) => { try { w.webContents.setUserAgent(app.userAgentFallback); } catch (_) {} });
+    googleFriendly(wc);
+    // Les fenêtres de connexion (Google, X, Apple) : même traitement
+    wc.on('did-create-window', (w) => { try { w.webContents.setUserAgent(app.userAgentFallback); googleFriendly(w.webContents); } catch (_) {} });
     wc.setWindowOpenHandler(({ url }) => {
       if (/^https:\/\/(accounts\.google\.com|appleid\.apple\.com|login\.microsoftonline\.com|auth\.openai\.com|auth0\.openai\.com|chatgpt\.com|([a-z0-9-]+\.)?x\.ai|([a-z0-9-]+\.)?grok\.com|(www\.)?x\.com|twitter\.com)/.test(url)) {
         return { action: 'allow', overrideBrowserWindowOptions: { width: 520, height: 720, autoHideMenuBar: true } };
@@ -65,6 +66,24 @@ function createWindow() {
       if (/^https?:/.test(url)) wc.loadURL(url);
       return { action: 'deny' };
     });
+  });
+}
+
+// ---------------------------------------------------------------- Connexion Google
+// Google refuse « Se connecter avec Google » dans les applis (« Ce navigateur ou cette application ne sont peut-être
+// pas sécurisés »). Sur les pages de connexion Google uniquement, on se présente comme Firefox, que Google accepte.
+const FIREFOX_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:133.0) Gecko/20100101 Firefox/133.0';
+const isGoogleLogin = (u) => /^https:\/\/accounts\.google\.[a-z.]+\//.test(u || '');
+function googleFriendly(wc) {
+  const sync = (u) => { try { wc.setUserAgent(isGoogleLogin(u) ? FIREFOX_UA : app.userAgentFallback); } catch (_) {} };
+  wc.on('did-start-navigation', (_e, url, inPlace, isMain) => { if (isMain !== false) sync(url); });
+  wc.on('will-redirect', (_e, url) => sync(url));
+}
+function googleHeaders(partition) {
+  session.fromPartition(partition).webRequest.onBeforeSendHeaders({ urls: ['https://accounts.google.com/*', 'https://accounts.google.fr/*'] }, (d, cb) => {
+    const h = Object.assign({}, d.requestHeaders); h['User-Agent'] = FIREFOX_UA;
+    for (const k of Object.keys(h)) if (/^sec-ch-ua/i.test(k)) delete h[k];
+    cb({ requestHeaders: h });
   });
 }
 
@@ -331,6 +350,7 @@ app.whenReady().then(() => {
   registerIpc();
   watchGrokDownloads();
   watchGptDownloads();
+  googleHeaders(GPT_PARTITION); googleHeaders(GROK_PARTITION);
   createWindow();
   pollShared();
   setupUpdater();
