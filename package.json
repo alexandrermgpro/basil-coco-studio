@@ -18,23 +18,51 @@
   },
   "devDependencies": {
     "electron": "^33.2.0",
-    "electron-builder": "^25.1.8"
+    "electron-builder": "^25.1.8",
+    "resedit": "^2.0.3"
   },
   "build": {
     "appId": "fr.basilcoco.studio",
     "productName": "Basil et Coco Studio",
-    "directories": { "output": "dist" },
-    "files": ["src/**/*", "!src/renderer/preview.html", "assets/**/*", "package.json"],
-    "asarUnpack": ["**/node_modules/ffmpeg-static/**"],
-    "win": { "icon": "assets/icon.ico", "target": ["nsis"] },
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "src/**/*",
+      "!src/renderer/preview.html",
+      "assets/**/*",
+      "package.json",
+      "!build/**"
+    ],
+    "asarUnpack": [
+      "**/node_modules/ffmpeg-static/**"
+    ],
+    "win": {
+      "icon": "assets/icon.ico",
+      "target": [
+        "nsis"
+      ],
+      "signAndEditExecutable": false
+    },
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "Basil et Coco Studio",
-      "artifactName": "Basil-et-Coco-Studio-Setup-${version}.${ext}"
+      "artifactName": "Basil-et-Coco-Studio-Setup-${version}.${ext}",
+      "installerIcon": "assets/icon.ico",
+      "uninstallerIcon": "assets/icon.ico",
+      "installerHeaderIcon": "assets/icon.ico"
     },
-    "publish": [{ "provider": "github", "owner": "alexandrermgpro", "repo": "basil-coco-studio-releases", "releaseType": "release" }]
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "alexandrermgpro",
+        "repo": "basil-coco-studio-releases",
+        "releaseType": "release"
+      }
+    ],
+    "afterPack": "build/after-pack.js"
   }
 }
