@@ -59,7 +59,7 @@
       {
         "provider": "github",
         "owner": "alexandrermgpro",
-        "repo": "basil-coco-studio-releases",
+        "repo": "basil-coco-studio",
         "releaseType": "release"
       }
     ],

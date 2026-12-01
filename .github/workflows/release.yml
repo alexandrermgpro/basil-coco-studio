@@ -1,12 +1,14 @@
-# Publie une nouvelle version : il suffit de changer "version" dans package.json et de pousser sur main.
-# GitHub construit l'installateur Windows et le met dans basil-coco-studio-releases :
-# chez toi et chez ton pote, l'appli propose « Redémarrer » toute seule.
+# Nouvelle version : Claude augmente "version" dans package.json et pousse sur main.
+# GitHub fabrique l'installateur Windows et le publie dans les Releases de ce dépôt.
+# Chez toi et chez ton pote, l'appli affiche « Mise à jour prête · Redémarrer ».
 name: Installateur Windows
 on:
   push:
     branches: [main]
     paths: ['package.json']
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   release:
     runs-on: windows-latest
@@ -18,4 +20,4 @@ jobs:
       - run: npm test
       - run: npx electron-builder --win nsis --publish always
         env:
-          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

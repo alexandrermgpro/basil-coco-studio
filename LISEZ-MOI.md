@@ -24,9 +24,9 @@ Rien n'est jamais effacé définitivement : tout passe par `_Corbeille` dans le 
 
 ## Mises à jour automatiques
 
-Les installateurs sont publiés dans le dépôt public `basil-coco-studio-releases`. L'appli vérifie au démarrage puis toutes les heures. Quand une version est prête, un bouton **Redémarrer** apparaît en bas à gauche.
+Les installateurs sont publiés dans les Releases du dépôt public `basil-coco-studio`. L'appli vérifie au démarrage puis toutes les heures. Quand une version est prête, un bouton **Redémarrer** apparaît en bas à gauche.
 
-Pour publier : augmente `version` dans `package.json` et pousse sur `main`. GitHub construit l'installateur Windows (`.github/workflows/release.yml`). Il faut un secret `RELEASES_TOKEN` dans le dépôt : un jeton GitHub avec le droit d'écrire dans `basil-coco-studio-releases`.
+Pour publier : augmente `version` dans `package.json` et pousse sur `main`. GitHub construit l'installateur Windows (`.github/workflows/release.yml`). Aucun jeton à créer : GitHub utilise son jeton intégré.
 
 ## Tests
 
