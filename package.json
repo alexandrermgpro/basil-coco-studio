@@ -1,0 +1,40 @@
+{
+  "name": "basil-coco-studio",
+  "version": "0.1.0",
+  "description": "Basil et Coco Studio : storyboard, images ChatGPT, vidéos Grok Imagine et montage, sans API",
+  "main": "src/main/main.js",
+  "author": "Alexandre",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/core.test.js",
+    "build": "electron-builder --win nsis",
+    "release": "electron-builder --win nsis --publish always"
+  },
+  "dependencies": {
+    "electron-updater": "^6.3.9",
+    "ffmpeg-static": "^5.2.0"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "fr.basilcoco.studio",
+    "productName": "Basil et Coco Studio",
+    "directories": { "output": "dist" },
+    "files": ["src/**/*", "!src/renderer/preview.html", "assets/**/*", "package.json"],
+    "asarUnpack": ["**/node_modules/ffmpeg-static/**"],
+    "win": { "icon": "assets/icon.ico", "target": ["nsis"] },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Basil et Coco Studio",
+      "artifactName": "Basil-et-Coco-Studio-Setup-${version}.${ext}"
+    },
+    "publish": [{ "provider": "github", "owner": "alexandrermgpro", "repo": "basil-coco-studio-releases", "releaseType": "release" }]
+  }
+}

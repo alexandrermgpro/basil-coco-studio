@@ -1,0 +1,17 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Faux ChatGPT</title></head><body>
+<main id="m"></main>
+<form onsubmit="return false"><input type="file" multiple id="f"><div id="prompt-textarea" contenteditable="true" style="min-height:40px;border:1px solid #888"></div>
+<button type="button" data-testid="send-button" id="send">Envoyer</button></form>
+<script>
+const c=document.getElementById('prompt-textarea'),send=document.getElementById('send'),m=document.getElementById('m');
+c.addEventListener('paste',e=>{e.preventDefault();c.innerText=e.clipboardData.getData('text/plain');});
+let n=0;
+send.onclick=()=>{const t=c.innerText.trim();if(!t)return;const files=document.getElementById('f').files.length;
+ const u=document.createElement('div');u.dataset.messageAuthorRole='user';u.textContent=t.slice(0,80)+' ['+files+' fichiers]';m.appendChild(u);c.innerText='';
+ window.LAST={prompt:t,files};
+ const stop=document.createElement('button');stop.dataset.testid='stop-button';stop.textContent='stop';document.body.appendChild(stop);
+ setTimeout(()=>{stop.remove();const a=document.createElement('div');a.dataset.messageAuthorRole='assistant';
+  if(/JSON/.test(t)){a.innerHTML='<div class="markdown"><pre>json\nCopier le code\n'+JSON.stringify({title:'Cookies du test',logline:'Un saladier vole.',clips:[1,2,3,4,5].map(i=>({title:'Clip '+i,action:'Action '+i,image:'Image de départ très précise du clip '+i+', Basil et Coco dans la cuisine, plan rapproché, ingrédients visibles.',grok:'6-second vertical 9:16 animation. 0–2s — a. 2–4s — b. 4–6s — c. Camera: locked. Audio: whisk. No dialogue, no music.',bubble:'',sfx:'fouet'}))})+'</pre></div>';}
+  else{n++;a.innerHTML='<p>Voici ton image</p><img alt="Image générée" width="600" height="1066" src="/img-'+n+'.png">';}
+  m.appendChild(a);},1500);};
+</script></body></html>

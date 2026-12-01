@@ -1,0 +1,94 @@
+// Tests du cœur : stockage partagé, prompts, lecture des réponses ChatGPT, montage FFmpeg.
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { Store } = require('../src/main/store');
+const P = require('../src/shared/prompts');
+
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'bc-test-'));
+
+test('épisodes : création, numéro, dossier renommé avec le titre', () => {
+  const s = new Store(tmp());
+  const a = s.create({ kind: 'recette', title: 'Cookies' });
+  const b = s.create({ kind: 'recette', title: 'Marbré' });
+  const h = s.create({ kind: 'histoire', title: 'Le dernier service' });
+  assert.equal(a.num, 1); assert.equal(b.num, 2); assert.equal(h.num, 1);
+  assert.ok(fs.existsSync(path.join(s.root, 'Ep1 - Cookies', 'episode.json')));
+  assert.ok(fs.existsSync(path.join(s.root, 'Hist1 - Le dernier service')));
+  const a2 = s.save({ id: a.id, title: 'Cookies géants' });
+  assert.ok(a2._dir.endsWith('Ep1 - Cookies géants'));
+  assert.ok(!fs.existsSync(path.join(s.root, 'Ep1 - Cookies')));
+  assert.equal(s.list().length, 3);
+});
+
+test('images : proposition → gardée → remplacée (l\'ancienne est archivée), suppression en corbeille', () => {
+  const s = new Store(tmp());
+  const e = s.create({ title: 'Test', clips: [{}, {}] });
+  const c1 = s.addCandidate(e, 0, Buffer.from('png1'), '.png');
+  const c2 = s.addCandidate(e, 0, Buffer.from('png2'), '.png');
+  assert.equal(s.candidates(e, 0).length, 2);
+  s.keep(e, 0, c1);
+  assert.equal(fs.readFileSync(s.kept(e, 0), 'utf8'), 'png1');
+  s.keep(e, 0, c2);
+  assert.equal(fs.readFileSync(s.kept(e, 0), 'utf8'), 'png2');
+  assert.equal(s.candidates(e, 0).length, 1); // l'ancienne gardée reste disponible
+  s.discard(s.candidates(e, 0)[0]);
+  assert.equal(s.candidates(e, 0).length, 0);
+  assert.ok(fs.readdirSync(path.join(s.root, '_Corbeille', 'images')).length === 1);
+});
+
+test('références jointes : personnages, décor, puis image du clip précédent', () => {
+  const s = new Store(tmp());
+  const src = path.join(s.root, 'x.png'); fs.writeFileSync(src, 'x');
+  s.addLibrary('personnages', src, 'Basil'); s.addLibrary('personnages', src, 'Coco'); s.addLibrary('decors', src, 'Cuisine');
+  const e = s.create({ title: 'Refs', clips: [{}, {}] });
+  assert.deepEqual(s.refsFor(e, 0).labels, ['référence de Basil', 'référence de Coco', 'le décor Cuisine']);
+  s.keep(e, 0, s.addCandidate(e, 0, Buffer.from('a'), '.png'));
+  assert.equal(s.refsFor(e, 1).labels.slice(-1)[0], 'l\'image du clip précédent');
+});
+
+test('prompt storyboard : drama à 0 s, nombre de clips, garçons, JSON', () => {
+  const t = P.storyboardPrompt({ kind: 'recette', drama: 'catastrophe', tone: 'comique', intensity: 3, nClips: 5, title: 'Cookies' });
+  assert.match(t, /30 secondes : 5 clips de 6 secondes/);
+  assert.match(t, /Clip 1 \(0–6 s\) : LE DRAMA ÉCLATE/);
+  assert.match(t, /Clip 5 \(24–30 s\) : RÉSOLUTION/);
+  assert.match(t, /DEUX GARÇONS/);
+  assert.match(t, /Exactement 5 clips/);
+  const img = P.imagePrompt({ title: 'Cookies', clips: [{ image: 'Basil rattrape le saladier.' }, { image: 'x', bubble: '🧈 120 g' }] }, 1, ['référence de Basil', 'l\'image du clip précédent']);
+  assert.match(img, /clip 2\/2/); assert.match(img, /Continuité/); assert.match(img, /🧈 120 g/); assert.match(img, /9:16/);
+});
+
+test('lecture des réponses ChatGPT (bloc de code, texte autour, guillemets typographiques)', () => {
+  const r = P.parseJson('Voici :\njson\nCopier le code\n{"title":"A","clips":[{"title":"B","grok":"0–2s — x"}]}\nBon tournage !');
+  assert.equal(r.clips[0].title, 'B');
+  const r2 = P.parseJson('```json\n{"clips":[{"title":"C",}]}\n```');
+  assert.equal(r2.clips[0].title, 'C');
+  assert.throws(() => P.parseJson('pas de json'));
+});
+
+test('voyants de vérification', () => {
+  const ep = { clips: [{ image: 'Présentation des ingrédients alignés sur le plan de travail, Basil et Coco derrière, tout est calme et propre.', grok: 'She smiles. 0–6s — x. Audio: none.' }] };
+  const w = P.checkClip(ep, 0);
+  assert.ok(w.some(x => /Clip 1 trop calme/.test(x)));
+  assert.ok(w.some(x => /she\/her/.test(x)));
+});
+
+test('montage FFmpeg : 3 clips (avec et sans son) → 1080×1920', { timeout: 180000 }, async () => {
+  const montage = require('../src/main/montage');
+  const dir = tmp();
+  const { execFileSync } = require('child_process');
+  const ff = montage.ffmpegPath();
+  const mk = (f, color, audio) => execFileSync(ff, ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=' + color + ':s=720x1280:d=2', ...(audio ? ['-f', 'lavfi', '-i', 'sine=d=2'] : []), '-shortest', '-pix_fmt', 'yuv420p', path.join(dir, f)]);
+  mk('a.mp4', 'red', true); mk('b.mp4', 'green', false); mk('c.mp4', 'blue', true);
+  const out = path.join(dir, 'out', 'final.mp4');
+  const r = await montage.assemble({ clips: ['a.mp4', 'b.mp4', 'c.mp4'].map(f => path.join(dir, f)), out });
+  assert.ok(fs.existsSync(out));
+  assert.ok(r.duration > 5.5 && r.duration < 6.6, 'durée ' + r.duration);
+  const info = await montage.probe(out).catch(() => ({}));
+  assert.ok(info.audio);
+  const meta = (() => { try { execFileSync(ff, ['-i', out]); } catch (e) { return String(e.stderr); } })();
+  assert.match(meta, /1080x1920/);
+});

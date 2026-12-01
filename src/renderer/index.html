@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Basil et Coco Studio</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+<div class="grain" aria-hidden="true"></div>
+
+<div id="splash" role="status" aria-label="Chargement de Basil et Coco Studio">
+  <div class="particles" id="particles"></div>
+  <div class="stage">
+    <div class="logo3d" style="position:relative"><img src="../../assets/logo-512.png" alt="Basil et Coco Studio"><div class="shine"></div></div>
+    <div class="tag">Le studio est prêt</div>
+    <div class="bar"><i></i></div>
+  </div>
+</div>
+
+<div class="app">
+  <nav class="nav" id="nav" aria-label="Navigation"></nav>
+  <main class="main" id="main"></main>
+  <aside class="dock" id="dock" aria-label="ChatGPT et Grok">
+    <div class="dh">
+      <div class="seg" role="tablist"><button data-ai="chatgpt" class="on">ChatGPT</button><button data-ai="grok">Grok</button></div>
+      <button class="btn sm ghost" id="dockReload" title="Recharger la page">↻</button>
+      <button class="btn sm ghost" id="dockClose" title="Fermer le panneau">✕</button>
+    </div>
+    <div class="views" id="dockViews"></div>
+  </aside>
+</div>
+<div class="docktoggle"><button class="ai-orb" id="aiOrb"><span class="o"></span><span id="aiOrbTxt">ChatGPT &amp; Grok</span></button></div>
+
+<script src="../shared/prompts.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

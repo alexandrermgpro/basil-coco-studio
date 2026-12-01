@@ -1,0 +1,21 @@
+# Publie une nouvelle version : il suffit de changer "version" dans package.json et de pousser sur main.
+# GitHub construit l'installateur Windows et le met dans basil-coco-studio-releases :
+# chez toi et chez ton pote, l'appli propose « Redémarrer » toute seule.
+name: Installateur Windows
+on:
+  push:
+    branches: [main]
+    paths: ['package.json']
+  workflow_dispatch:
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: npm install
+      - run: npm test
+      - run: npx electron-builder --win nsis --publish always
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}

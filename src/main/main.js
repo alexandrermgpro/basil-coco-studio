@@ -1,0 +1,325 @@
+// Basil et Coco Studio — appli Windows.
+// ChatGPT et Grok s'ouvrent DANS l'appli (vos comptes habituels, connexion gardée) et sont pilotés
+// par le moteur de TED Manager (gpt-auto.js). Aucune API payante.
+'use strict';
+const { app, BrowserWindow, ipcMain, dialog, shell, session, protocol, net } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const { pathToFileURL } = require('url');
+const { Store } = require('./store');
+const { GptAutomation, PROVIDERS } = require('./gpt-auto');
+const P = require('../shared/prompts');
+const montage = require('./montage');
+
+const GPT_PARTITION = 'persist:chatgpt';
+const GROK_PARTITION = 'persist:grok';
+const ICON = path.join(__dirname, '..', '..', 'assets', 'icon.png');
+
+let win = null;
+let store = null;
+const settingsFile = () => path.join(app.getPath('userData'), 'reglages.json');
+let settings = {};
+function loadSettings() {
+  try { settings = JSON.parse(fs.readFileSync(settingsFile(), 'utf8')); } catch (_) { settings = {}; }
+  if (!settings.root) settings.root = path.join(app.getPath('documents'), 'Basil et Coco Studio');
+  if (!settings.pauseMin) settings.pauseMin = 8;
+  if (!settings.pauseMax) settings.pauseMax = 20;
+}
+function saveSettings() { fs.mkdirSync(path.dirname(settingsFile()), { recursive: true }); fs.writeFileSync(settingsFile(), JSON.stringify(settings, null, 2)); }
+const send = (ch, payload) => { if (win && !win.isDestroyed()) win.webContents.send(ch, payload); };
+
+// Tests automatiques : dossier de réglages à part
+if (process.env.BC_USERDATA) app.setPath('userData', process.env.BC_USERDATA);
+// Une seule instance de l'appli
+if (!app.requestSingleInstanceLock()) app.quit();
+app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+
+// Fichiers du dossier partagé affichés dans l'interface : bcfile://…
+protocol.registerSchemesAsPrivileged([{ scheme: 'bcfile', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, bypassCSP: true } }]);
+
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1500, height: 940, minWidth: 1180, minHeight: 720,
+    backgroundColor: '#0f1210', title: 'Basil et Coco Studio', icon: ICON, show: false,
+    webPreferences: { preload: path.join(__dirname, '..', 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, webviewTag: true }
+  });
+  win.removeMenu();
+  win.once('ready-to-show', () => win.show());
+  win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
+  win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
+  win.webContents.on('before-input-event', (e, input) => { if (input.key === 'F12') win.webContents.toggleDevTools(); });
+  // Vues ChatGPT / Grok : aucune capacité Node, uniquement nos deux sessions
+  win.webContents.on('will-attach-webview', (event, wp, params) => {
+    delete wp.preload; wp.nodeIntegration = false; wp.contextIsolation = true;
+    if (![GPT_PARTITION, GROK_PARTITION].includes(params.partition)) event.preventDefault();
+  });
+  win.webContents.on('did-attach-webview', (_e, wc) => {
+    try { wc.setBackgroundThrottling(false); } catch (_) {}
+    wc.setWindowOpenHandler(({ url }) => {
+      if (/^https:\/\/(accounts\.google\.com|appleid\.apple\.com|login\.microsoftonline\.com|auth\.openai\.com|auth0\.openai\.com|chatgpt\.com|([a-z0-9-]+\.)?x\.ai|([a-z0-9-]+\.)?grok\.com|(www\.)?x\.com|twitter\.com)/.test(url)) {
+        return { action: 'allow', overrideBrowserWindowOptions: { width: 520, height: 720, autoHideMenuBar: true } };
+      }
+      if (/^https?:/.test(url)) wc.loadURL(url);
+      return { action: 'deny' };
+    });
+  });
+}
+
+// ---------------------------------------------------------------- Téléchargements Grok → bon clip
+// Quand une vidéo est téléchargée depuis la page Grok, elle est rangée toute seule dans le clip « cible ».
+let grokTarget = null; // { epId, i }
+function watchGrokDownloads() {
+  session.fromPartition(GROK_PARTITION).on('will-download', (_e, item) => {
+    const name = item.getFilename() || 'clip.mp4';
+    const tmp = path.join(app.getPath('temp'), 'bc-' + Date.now() + '-' + name.replace(/[^\w.-]/g, '_'));
+    item.setSavePath(tmp);
+    item.once('done', (_ev, state) => {
+      if (state !== 'completed') return send('grok:download', { ok: false, error: 'Téléchargement interrompu' });
+      if (!/\.(mp4|mov|webm)$/i.test(tmp)) return send('grok:download', { ok: false, error: 'Ce n\'est pas une vidéo : ' + name });
+      const t = grokTarget; if (!t) return send('grok:download', { ok: false, error: 'Choisis d\'abord le clip à remplir', tmp });
+      try { const ep = store.find(t.epId); const f = store.setClip(ep, t.i, tmp); send('grok:download', { ok: true, epId: t.epId, i: t.i, file: f }); }
+      catch (e) { send('grok:download', { ok: false, error: e.message }); }
+      finally { try { fs.unlinkSync(tmp); } catch (_) {} }
+    });
+  });
+}
+
+// ---------------------------------------------------------------- Téléchargements ChatGPT (montage) → dossier montage
+let gptDownload = null; // { epId, resolve, reject, timer }
+function watchGptDownloads() {
+  session.fromPartition(GPT_PARTITION).on('will-download', (_e, item) => {
+    const t = gptDownload; if (!t) return; // téléchargement normal : rien d'automatique
+    const ep = store.find(t.epId); const name = item.getFilename() || 'montage.mp4';
+    const dst = path.join(ep._dir, 'montage', store.dirName(ep) + ' (ChatGPT)' + (path.extname(name) || '.mp4'));
+    item.setSavePath(dst);
+    send('montage:step', { epId: t.epId, step: 'Téléchargement de la vidéo de ChatGPT…' });
+    item.once('done', (_ev, state) => {
+      gptDownload = null; clearTimeout(t.timer);
+      if (state === 'completed') t.resolve({ file: dst }); else t.reject(new Error('Téléchargement interrompu'));
+    });
+  });
+}
+// Clique le lien de téléchargement de la dernière réponse de ChatGPT
+const CLICK_LAST_LINK = `(() => {
+  const msgs = [...document.querySelectorAll('[data-message-author-role="assistant"], [data-turn="assistant"]')];
+  const last = msgs[msgs.length - 1]; if (!last) return 'aucune réponse';
+  const links = [...last.querySelectorAll('a, button')].filter(a => /\.(mp4|mov)|t[ée]l[ée]charg|download/i.test((a.getAttribute('href') || '') + ' ' + (a.textContent || '')));
+  const a = links[links.length - 1]; if (!a) return 'aucun lien';
+  a.click(); return 'ok';
+})()`;
+
+// ---------------------------------------------------------------- ChatGPT automatique
+let gpt = null;           // GptAutomation en cours
+const textWaiters = new Map(); // id de commande → { resolve, reject }
+function driverFor(wc, referer) {
+  return {
+    evaluate: (code) => wc.executeJavaScript(code, true),
+    cdp: (m, p) => { if (!wc.debugger.isAttached()) wc.debugger.attach('1.3'); return wc.debugger.sendCommand(m, p); },
+    navigate: (url) => wc.loadURL(url),
+    fetchImage: async (src) => {
+      const r = await wc.session.fetch(src, { headers: { Referer: referer } });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return { mime: (r.headers.get('content-type') || 'image/png').split(';')[0], buffer: Buffer.from(await r.arrayBuffer()) };
+    },
+    focus: () => { try { win.focus(); } catch (_) {} wc.focus(); }
+  };
+}
+function gptWc(id) { const { webContents } = require('electron'); const wc = webContents.fromId(id); if (!wc) throw new Error('Ouvre le panneau ChatGPT de l\'appli (à droite).'); return wc; }
+
+function startGpt(wcId, queue, { startNewChat = true } = {}) {
+  if (gpt && gpt.state.running && !gpt.state.stopped && gpt.enqueue(queue)) return { queued: true, commands: queue.length };
+  const wc = gptWc(wcId);
+  try { wc.setBackgroundThrottling(false); } catch (_) {}
+  gpt = new GptAutomation({
+    driver: driverFor(wc, PROVIDERS.chatgpt.referer), provider: 'chatgpt',
+    timing: { pauseMin: settings.pauseMin * 1000, pauseMax: Math.max(settings.pauseMax, settings.pauseMin) * 1000 },
+    onProgress: (st) => send('gpt:progress', st),
+    saveImage: async (slot, img) => {
+      const ep = store.find(slot.epId); if (!ep) return;
+      const ext = img.mime.includes('png') ? '.png' : img.mime.includes('webp') ? '.webp' : '.jpg';
+      const f = store.addCandidate(ep, slot.i, img.buffer, ext);
+      send('images:new', { epId: ep.id, i: slot.i, file: f });
+    },
+    onText: (c, text, diag) => {
+      const w = textWaiters.get(c.id); if (!w) return;
+      textWaiters.delete(c.id);
+      if (text) w.resolve(text); else w.reject(new Error('Réponse de ChatGPT non lue' + (diag ? ' (' + diag + ')' : '')));
+    }
+  });
+  gpt.run(queue, { startNewChat, newChatUrl: process.env.BC_CHAT_URL || settings.chatUrl || 'https://chatgpt.com/' }).then(rep => {
+    send('gpt:done', rep);
+    for (const [id, w] of textWaiters) { if (queue.some(c => c.id === id)) { textWaiters.delete(id); w.reject(new Error('Pas de réponse (' + ((rep.failed.find(f => f.id === id) || {}).error || 'arrêté') + ')')); } }
+  }).catch(e => send('gpt:done', { error: e.message }));
+  return { queued: false, commands: queue.length };
+}
+
+/** Envoie un prompt texte à ChatGPT (nouvelle discussion) et renvoie la réponse écrite. */
+function askChatGPT(wcId, prompt, label) {
+  const id = 'txt-' + Date.now().toString(36);
+  return new Promise((resolve, reject) => {
+    textWaiters.set(id, { resolve, reject });
+    try { startGpt(wcId, [{ id, label: label || 'Storyboard', files: [], prompt, slots: [], expectText: true, newChat: true }], { startNewChat: true }); }
+    catch (e) { textWaiters.delete(id); reject(e); }
+  });
+}
+
+/** File d'images : une commande par clip (références + prompt), l'image arrive « à valider ». */
+function imageQueue(ep, indexes, { again = false } = {}) {
+  return indexes.map(i => ({
+    id: 'img-' + ep.id + '-' + i + '-' + Date.now().toString(36),
+    label: 'Clip ' + (i + 1) + ' · ' + ((ep.clips[i] || {}).title || ''),
+    files: [], prompt: '',
+    // préparé au moment de l'envoi : l'image du clip précédent, gardée entre-temps, sert de référence
+    prepare: async () => {
+      const cur = store.find(ep.id) || ep; const r = store.refsFor(cur, i);
+      return { files: r.files, prompt: (again ? 'NOUVELLE DEMANDE — refais cette image, différente de la précédente, en respectant parfaitement la description.\n\n' : '') + P.imagePrompt(cur, i, r.labels) };
+    },
+    slots: [{ epId: ep.id, i }], expectText: false
+  }));
+}
+
+// ---------------------------------------------------------------- IPC
+function handle(ch, fn) { ipcMain.handle(ch, async (_e, ...a) => { try { return { ok: true, data: await fn(...a) }; } catch (e) { return { ok: false, error: e.message || String(e) }; } }); }
+
+function registerIpc() {
+  handle('app:info', () => ({ version: app.getVersion(), root: settings.root, settings, chatUrl: process.env.BC_CHAT_URL || settings.chatUrl || 'https://chatgpt.com/', grokUrl: process.env.BC_GROK_URL || 'https://grok.com/imagine' }));
+  handle('settings:set', (patch) => { Object.assign(settings, patch || {}); saveSettings(); if (patch && patch.root) store.setRoot(settings.root); return settings; });
+  handle('settings:pickRoot', async () => {
+    const r = await dialog.showOpenDialog(win, { title: 'Dossier partagé de Basil et Coco Studio', properties: ['openDirectory', 'createDirectory'], defaultPath: settings.root });
+    if (r.canceled || !r.filePaths[0]) return null;
+    settings.root = r.filePaths[0]; saveSettings(); store.setRoot(settings.root); return settings.root;
+  });
+  handle('shell:open', (p) => shell.openPath(p));
+  handle('shell:show', (p) => shell.showItemInFolder(p));
+
+  handle('ep:list', () => store.list());
+  handle('ep:create', (d) => store.create(d));
+  handle('ep:save', (p) => store.save(p));
+  handle('ep:remove', (id) => store.remove(id));
+
+  handle('ep:media', (id) => {
+    const ep = store.find(id); if (!ep) throw new Error('Épisode introuvable');
+    const n = Math.max((ep.clips || []).length, P.nClips(ep));
+    const out = [];
+    for (let i = 0; i < n; i++) out.push({ kept: store.kept(ep, i), candidates: store.candidates(ep, i), clip: store.clip(ep, i) });
+    const mdir = path.join(ep._dir, 'montage');
+    const montages = fs.existsSync(mdir) ? fs.readdirSync(mdir).filter(f => /\.mp4$/i.test(f)).map(f => path.join(mdir, f)) : [];
+    return { clips: out, montages, dir: ep._dir };
+  });
+
+  // Storyboard : écrit, réécrit ou relu par ChatGPT
+  handle('sb:prompt', (ep, kind, i, instr) => kind === 'clip' ? P.clipRewritePrompt(ep, i, instr) : kind === 'review' ? P.reviewPrompt(ep) : P.storyboardPrompt(ep, { fix: instr }));
+  handle('sb:ask', async (wcId, prompt, label) => askChatGPT(wcId, prompt, label));
+
+  // Images
+  handle('img:generate', (wcId, epId, indexes, again) => { const ep = store.find(epId); if (!ep) throw new Error('Épisode introuvable'); return startGpt(wcId, imageQueue(ep, indexes, { again }), { startNewChat: !(gpt && gpt.state.running) }); });
+  handle('img:keep', (epId, i, file) => { const ep = store.find(epId); return store.keep(ep, i, file); });
+  handle('img:discard', (file) => store.discard(file));
+  handle('img:import', async (epId, i) => {
+    const r = await dialog.showOpenDialog(win, { title: 'Image du clip ' + (i + 1), filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp'] }], properties: ['openFile'] });
+    if (r.canceled || !r.filePaths[0]) return null;
+    const ep = store.find(epId); return store.addCandidate(ep, i, fs.readFileSync(r.filePaths[0]), path.extname(r.filePaths[0]));
+  });
+  handle('gpt:pause', () => gpt && gpt.pause());
+  handle('gpt:resume', () => gpt && gpt.resume());
+  handle('gpt:stop', () => gpt && gpt.stop());
+  handle('gpt:cancel', (id) => gpt && gpt.cancel(id));
+
+  // Grok
+  handle('grok:target', (t) => { grokTarget = t; return t; });
+  handle('clip:import', async (epId, i, file) => {
+    let src = file;
+    if (!src) {
+      const r = await dialog.showOpenDialog(win, { title: 'Clip ' + (i + 1), filters: [{ name: 'Vidéos', extensions: ['mp4', 'mov', 'webm'] }], properties: ['openFile'] });
+      if (r.canceled || !r.filePaths[0]) return null; src = r.filePaths[0];
+    }
+    const ep = store.find(epId); return store.setClip(ep, i, src);
+  });
+  handle('clip:remove', (file) => store.discard(file));
+
+  // Montage
+  handle('montage:music', async () => {
+    const r = await dialog.showOpenDialog(win, { title: 'Musique du montage', filters: [{ name: 'Audio', extensions: ['mp3', 'wav', 'm4a', 'aac', 'ogg'] }], properties: ['openFile'] });
+    return r.canceled ? null : r.filePaths[0];
+  });
+  handle('montage:run', async (epId, opts) => {
+    const ep = store.find(epId); if (!ep) throw new Error('Épisode introuvable');
+    const clips = []; const n = (ep.clips || []).length;
+    for (let i = 0; i < n; i++) { const c = store.clip(ep, i); if (!c) throw new Error('Il manque le clip ' + (i + 1)); clips.push(c); }
+    const out = path.join(ep._dir, 'montage', store.dirName(ep) + '.mp4');
+    return montage.assemble({ clips, out, music: opts && opts.music, musicVolume: (opts && opts.volume) || 0.35, onStep: (s) => send('montage:step', { epId, step: s }) });
+  });
+
+  // Montage fait par ChatGPT : clips joints + consignes → lien de téléchargement récupéré tout seul
+  handle('montage:chatgpt', async (wcId, epId, opts) => {
+    const ep = store.find(epId); if (!ep) throw new Error('Épisode introuvable');
+    const clips = []; const n = (ep.clips || []).length;
+    for (let i = 0; i < n; i++) { const c = store.clip(ep, i); if (!c) throw new Error('Il manque le clip ' + (i + 1)); clips.push(c); }
+    const files = clips.concat(opts && opts.music ? [opts.music] : []);
+    send('montage:step', { epId, step: 'Envoi des ' + n + ' clips à ChatGPT…' });
+    const id = 'mtg-' + Date.now().toString(36);
+    const text = await new Promise((resolve, reject) => {
+      textWaiters.set(id, { resolve, reject });
+      try { startGpt(wcId, [{ id, label: 'Montage · ' + (ep.title || ''), files, prompt: P.montagePrompt(ep, n, { music: !!(opts && opts.music) }), slots: [], expectText: true, newChat: true }], { startNewChat: true }); }
+      catch (e) { textWaiters.delete(id); reject(e); }
+    });
+    send('montage:step', { epId, step: 'ChatGPT a répondu, récupération du fichier…' });
+    const got = new Promise((resolve, reject) => { gptDownload = { epId, resolve, reject, timer: setTimeout(() => { gptDownload = null; reject(new Error('ChatGPT n\'a pas donné de fichier téléchargeable (regarde sa réponse dans le panneau ChatGPT)')); }, 180000) }; });
+    const r = await gptWc(wcId).executeJavaScript(CLICK_LAST_LINK, true).catch(e => e.message);
+    if (r !== 'ok') { const t = gptDownload; gptDownload = null; if (t) clearTimeout(t.timer); throw new Error('Pas de lien de téléchargement dans la réponse de ChatGPT (' + r + ')'); }
+    const res = await got;
+    return Object.assign(res, await montage.probe(res.file).catch(() => ({})), { text: String(text).slice(0, 400) });
+  });
+
+  // Bibliothèque
+  handle('lib:list', () => store.library());
+  handle('lib:add', async (kind) => {
+    const r = await dialog.showOpenDialog(win, { title: kind === 'decors' ? 'Ajouter un décor' : 'Ajouter un personnage', filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp'] }], properties: ['openFile', 'multiSelections'] });
+    if (r.canceled) return [];
+    return r.filePaths.map(f => store.addLibrary(kind, f));
+  });
+  handle('lib:remove', (file) => store.removeLibrary(file));
+}
+
+// Rafraîchit l'interface quand ton pote modifie quelque chose (dossier partagé synchronisé par Drive)
+let lastSig = '';
+function pollShared() {
+  setInterval(() => {
+    try {
+      const sig = store.list().map(e => e.id + e.updatedAt).join('|');
+      if (lastSig && sig !== lastSig) send('shared:changed', {});
+      lastSig = sig;
+    } catch (_) {}
+  }, 5000);
+}
+
+function setupUpdater() {
+  if (!app.isPackaged) return;
+  try {
+    const { autoUpdater } = require('electron-updater');
+    autoUpdater.autoDownload = true;
+    autoUpdater.on('update-available', (i) => send('update', { state: 'download', version: i.version }));
+    autoUpdater.on('update-downloaded', (i) => send('update', { state: 'ready', version: i.version }));
+    autoUpdater.on('error', () => {});
+    ipcMain.handle('update:install', () => autoUpdater.quitAndInstall());
+    autoUpdater.checkForUpdates().catch(() => {});
+    setInterval(() => autoUpdater.checkForUpdates().catch(() => {}), 60 * 60 * 1000);
+  } catch (_) {}
+}
+
+app.whenReady().then(() => {
+  loadSettings();
+  store = new Store(settings.root);
+  protocol.handle('bcfile', (req) => {
+    const u = new URL(req.url); const p = decodeURIComponent(u.searchParams.get('p') || '');
+    if (!p || !path.resolve(p).startsWith(path.resolve(settings.root))) return new Response('interdit', { status: 403 });
+    return net.fetch(pathToFileURL(p).toString());
+  });
+  registerIpc();
+  watchGrokDownloads();
+  watchGptDownloads();
+  createWindow();
+  pollShared();
+  setupUpdater();
+});
+app.on('window-all-closed', () => app.quit());
