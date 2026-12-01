@@ -55,6 +55,9 @@ function createWindow() {
   });
   win.webContents.on('did-attach-webview', (_e, wc) => {
     try { wc.setBackgroundThrottling(false); } catch (_) {}
+    try { wc.setUserAgent(app.userAgentFallback); } catch (_) {}
+    // Les fenêtres de connexion (Google, X, Apple) ont aussi un navigateur Chrome standard
+    wc.on('did-create-window', (w) => { try { w.webContents.setUserAgent(app.userAgentFallback); } catch (_) {} });
     wc.setWindowOpenHandler(({ url }) => {
       if (/^https:\/\/(accounts\.google\.com|appleid\.apple\.com|login\.microsoftonline\.com|auth\.openai\.com|auth0\.openai\.com|chatgpt\.com|([a-z0-9-]+\.)?x\.ai|([a-z0-9-]+\.)?grok\.com|(www\.)?x\.com|twitter\.com)/.test(url)) {
         return { action: 'allow', overrideBrowserWindowOptions: { width: 520, height: 720, autoHideMenuBar: true } };
@@ -316,6 +319,8 @@ function setupUpdater() {
 }
 
 app.whenReady().then(() => {
+  // Navigateur Chrome standard partout (Grok, Google et X refusent parfois la connexion depuis une « appli »)
+  app.userAgentFallback = app.userAgentFallback.replace(/\s(Electron|basil-coco-studio|Basil et Coco Studio)\/\S+/gi, '');
   loadSettings();
   store = new Store(settings.root);
   protocol.handle('bcfile', (req) => {

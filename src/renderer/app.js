@@ -519,7 +519,8 @@
     for (const ai of ['chatgpt', 'grok']) {
       if (bc.isApp) {
         const w = document.createElement('webview');
-        w.id = 'wv-' + ai; w.setAttribute('partition', 'persist:' + ai); w.setAttribute('src', (ai === 'chatgpt' ? S.info.chatUrl : S.info.grokUrl) || AI_URL[ai]); w.setAttribute('allowpopups', '');
+        w.id = 'wv-' + ai; w.setAttribute('partition', 'persist:' + ai);
+        w.setAttribute('useragent', navigator.userAgent.replace(/\s(Electron|basil-coco-studio|Basil et Coco Studio)\/\S+/gi, '')); w.setAttribute('src', (ai === 'chatgpt' ? S.info.chatUrl : S.info.grokUrl) || AI_URL[ai]); w.setAttribute('allowpopups', '');
         v.appendChild(w);
       } else {
         const d = document.createElement('div'); d.className = 'mockview'; d.id = 'wv-' + ai;
