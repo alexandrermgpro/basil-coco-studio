@@ -286,7 +286,8 @@ let lastSig = '';
 function pollShared() {
   setInterval(() => {
     try {
-      const sig = store.list().map(e => e.id + e.updatedAt).join('|');
+      const mt = (d) => { try { return fs.statSync(d).mtimeMs; } catch (_) { return 0; } };
+      const sig = store.list().map(e => e.id + e.updatedAt + ['images', 'images/a-valider', 'clips', 'montage'].map(d => mt(path.join(e._dir, d))).join(',')).join('|');
       if (lastSig && sig !== lastSig) send('shared:changed', {});
       lastSig = sig;
     } catch (_) {}
