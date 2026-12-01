@@ -92,3 +92,23 @@ test('montage FFmpeg : 3 clips (avec et sans son) → 1080×1920', { timeout: 18
   const meta = (() => { try { execFileSync(ff, ['-i', out]); } catch (e) { return String(e.stderr); } })();
   assert.match(meta, /1080x1920/);
 });
+
+test('montage avec voix off et musique : la durée reste celle des clips', { timeout: 180000 }, async () => {
+  const montage = require('../src/main/montage');
+  const { execFileSync } = require('child_process'); const ff = montage.ffmpegPath(); const dir = tmp();
+  for (const c of ['a', 'b']) execFileSync(ff, ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=red:s=720x1280:d=6', '-f', 'lavfi', '-i', 'sine=d=6', '-shortest', '-pix_fmt', 'yuv420p', path.join(dir, c + '.mp4')]);
+  for (const v of ['v1', 'v2']) execFileSync(ff, ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'sine=f=300:d=3', path.join(dir, v + '.wav')]);
+  execFileSync(ff, ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'sine=f=200:d=4', path.join(dir, 'm.mp3')]);
+  const out = path.join(dir, 'o.mp4');
+  const r = await montage.assemble({ clips: [path.join(dir, 'a.mp4'), path.join(dir, 'b.mp4')], out, music: path.join(dir, 'm.mp3'), voices: [{ file: path.join(dir, 'v1.wav'), start: 0.25 }, { file: path.join(dir, 'v2.wav'), start: 6.25 }] });
+  assert.ok(r.duration > 11.5 && r.duration < 12.6, 'durée ' + r.duration);
+  assert.ok(r.audio);
+});
+
+test('storyboard voix off + hooks : champs et règles de rétention', () => {
+  const t = P.storyboardPrompt({ kind: 'astuce', voiceOver: true, hook: 'rate', nClips: 5 });
+  assert.match(t, /partent à 2–3 s/); assert.match(t, /MODE VOIX OFF/); assert.match(t, /"vo":""/); assert.match(t, /Le raté d'abord/);
+  assert.match(P.hooksPrompt({ clips: [{}, { image: 'x' }] }), /3 HOOKS DIFFÉRENTS/);
+  assert.match(P.ideasPrompt({ title: 'Cookies' }), /8 idées de DRAMA/);
+  assert.equal(P.normClip({ vo: ' Hi ' }).vo, 'Hi');
+});

@@ -201,7 +201,7 @@ function registerIpc() {
     const ep = store.find(id); if (!ep) throw new Error('Épisode introuvable');
     const n = Math.max((ep.clips || []).length, P.nClips(ep));
     const out = [];
-    for (let i = 0; i < n; i++) out.push({ kept: store.kept(ep, i), candidates: store.candidates(ep, i), clip: store.clip(ep, i) });
+    for (let i = 0; i < n; i++) out.push({ kept: store.kept(ep, i), candidates: store.candidates(ep, i), clip: store.clip(ep, i), vo: store.vo(ep, i) });
     const mdir = path.join(ep._dir, 'montage');
     const montages = fs.existsSync(mdir) ? fs.readdirSync(mdir).filter(f => /\.mp4$/i.test(f)).map(f => path.join(mdir, f)) : [];
     return { clips: out, montages, dir: ep._dir };
@@ -247,7 +247,9 @@ function registerIpc() {
     const clips = []; const n = (ep.clips || []).length;
     for (let i = 0; i < n; i++) { const c = store.clip(ep, i); if (!c) throw new Error('Il manque le clip ' + (i + 1)); clips.push(c); }
     const out = path.join(ep._dir, 'montage', store.dirName(ep) + '.mp4');
-    return montage.assemble({ clips, out, music: opts && opts.music, musicVolume: (opts && opts.volume) || 0.35, onStep: (s) => send('montage:step', { epId, step: s }) });
+    const voices = ep.voiceOver ? clips.map((_, i) => ({ file: store.vo(ep, i), start: i * P.CLIP_SEC + 0.25 })).filter(v => v.file) : [];
+    if (ep.voiceOver && voices.length < clips.length) throw new Error('Il manque la voix off de ' + (clips.length - voices.length) + ' clip(s) : génère-les dans Montage → Voix off.');
+    return montage.assemble({ clips, out, voices, music: opts && opts.music, musicVolume: (opts && opts.volume) || 0.35, onStep: (s) => send('montage:step', { epId, step: s }) });
   });
 
   // Montage fait par ChatGPT : clips joints + consignes → lien de téléchargement récupéré tout seul
@@ -271,6 +273,11 @@ function registerIpc() {
     return Object.assign(res, await montage.probe(res.file).catch(() => ({})), { text: String(text).slice(0, 400) });
   });
 
+  // Voix off
+  handle('vo:save', (epId, i, data) => { const ep = store.find(epId); if (!ep) throw new Error('Épisode introuvable'); return store.setVo(ep, i, Buffer.from(data)); });
+  handle('studio:get', () => store.studio());
+  handle('studio:set', (patch) => store.setStudio(patch));
+
   // Bibliothèque
   handle('lib:list', () => store.library());
   handle('lib:add', async (kind) => {
@@ -287,7 +294,7 @@ function pollShared() {
   setInterval(() => {
     try {
       const mt = (d) => { try { return fs.statSync(d).mtimeMs; } catch (_) { return 0; } };
-      const sig = store.list().map(e => e.id + e.updatedAt + ['images', 'images/a-valider', 'clips', 'montage'].map(d => mt(path.join(e._dir, d))).join(',')).join('|');
+      const sig = store.list().map(e => e.id + e.updatedAt + ['images', 'images/a-valider', 'clips', 'voix', 'montage'].map(d => mt(path.join(e._dir, d))).join(',')).join('|');
       if (lastSig && sig !== lastSig) send('shared:changed', {});
       lastSig = sig;
     } catch (_) {}

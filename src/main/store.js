@@ -62,7 +62,7 @@ class Store {
       if (!fs.existsSync(dir)) { try { fs.renameSync(oldDir, dir); } catch (_) { return this._write(ep, null); } }
     }
     fs.mkdirSync(dir, { recursive: true });
-    for (const d of ['images', 'images/a-valider', 'clips', 'montage']) fs.mkdirSync(path.join(dir, d), { recursive: true });
+    for (const d of ['images', 'images/a-valider', 'clips', 'voix', 'montage']) fs.mkdirSync(path.join(dir, d), { recursive: true });
     const clean = Object.assign({}, ep, { updatedAt: new Date().toISOString() }); delete clean._dir;
     const tmp = path.join(dir, EP_FILE + '.tmp');
     fs.writeFileSync(tmp, JSON.stringify(clean, null, 2)); fs.renameSync(tmp, path.join(dir, EP_FILE));
@@ -113,6 +113,16 @@ class Store {
     const dst = this.clipPath(ep, i, path.extname(src).toLowerCase() || '.mp4');
     fs.copyFileSync(src, dst); return dst;
   }
+
+  // ---------- voix off ----------
+  voPath(ep, i) { return path.join(ep._dir, 'voix', 'clip-' + (i + 1) + '.wav'); }
+  vo(ep, i) { const p = this.voPath(ep, i); return fs.existsSync(p) ? p : null; }
+  setVo(ep, i, buffer) { const p = this.voPath(ep, i); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, buffer); return p; }
+
+  // Réglages communs aux deux PC (la voix choisie, sa vitesse) : dans le dossier partagé
+  studioFile() { return path.join(this.root, LIB, 'studio.json'); }
+  studio() { try { return JSON.parse(fs.readFileSync(this.studioFile(), 'utf8')); } catch (_) { return {}; } }
+  setStudio(patch) { const cur = Object.assign(this.studio(), patch || {}); fs.writeFileSync(this.studioFile(), JSON.stringify(cur, null, 2)); return cur; }
 
   // ---------- bibliothèque ----------
   library() {

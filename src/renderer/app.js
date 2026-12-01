@@ -122,25 +122,26 @@
     let pitch = '<div class="pitch"><div class="glass pad col">' +
       '<div class="row" style="justify-content:space-between"><h3>🎯 Le pitch</h3><div class="seg" id="kindSeg">' + Object.entries(P.KINDS).map(([kk, x]) => '<button data-kind="' + kk + '" class="' + (k === kk ? 'on' : '') + '">' + x.icon + ' ' + x.label + '</button>').join('') + '</div></div>' +
       '<div class="col" style="gap:8px"><span class="tiny muted" style="font-weight:800;letter-spacing:.06em">LE DRAMA DU HOOK (0 → 6 s)</span><div class="chips" id="dramaChips">' + Object.entries(P.DRAMAS).map(([kk, x]) => '<button class="chip' + ((e.drama || 'auto') === kk ? ' on' : '') + '" data-drama="' + kk + '" title="' + esc(x.rule) + '"><span class="e">' + x.icon + '</span>' + x.label + '</button>').join('') + '</div></div>' +
+      '<div class="col" style="gap:8px"><span class="tiny muted" style="font-weight:800;letter-spacing:.06em">LE TYPE DE HOOK (0 → 2 s)</span><div class="chips" id="hookChips">' + Object.entries(P.HOOKS).map(([kk, x]) => '<button class="chip' + ((e.hook || 'auto') === kk ? ' on' : '') + '" data-hook="' + kk + '" title="' + esc(x.rule) + '"><span class="e">' + x.icon + '</span>' + x.label + '</button>').join('') + '</div></div>' +
       '<div class="row" style="gap:22px"><div class="col" style="gap:8px"><span class="tiny muted" style="font-weight:800;letter-spacing:.06em">TON</span><div class="seg" id="toneSeg">' + Object.entries(P.TONES).map(([kk, x]) => '<button data-tone="' + kk + '" class="' + ((e.tone || 'comique') === kk ? 'on' : '') + '">' + x.label + '</button>').join('') + '</div></div>' +
       '<div class="col" style="gap:8px"><span class="tiny muted" style="font-weight:800;letter-spacing:.06em">INTENSITÉ</span><div class="intens" id="intens">' + [1, 2, 3].map(n => '<button data-int="' + n + '" class="' + ((Number(e.intensity) || 2) >= n ? 'on' : '') + '" title="' + esc(P.INTENSITY[n]) + '">🔥</button>').join('') + '</div></div>' +
-      '<div class="col" style="gap:8px"><span class="tiny muted" style="font-weight:800;letter-spacing:.06em">DURÉE</span><div class="seg" id="nSeg">' + [4, 5, 6].map(n => '<button data-n="' + n + '" class="' + (P.nClips(e) === n ? 'on' : '') + '">' + (n * P.CLIP_SEC) + ' s</button>').join('') + '</div></div></div>' +
+      '<div class="col" style="gap:8px"><span class="tiny muted" style="font-weight:800;letter-spacing:.06em">DURÉE</span><div class="seg" id="nSeg">' + [4, 5, 6].map(n => '<button data-n="' + n + '" class="' + (P.nClips(e) === n ? 'on' : '') + '">' + (n * P.CLIP_SEC) + ' s</button>').join('') + '</div></div>' +
+      '<div class="col" style="gap:8px"><span class="tiny muted" style="font-weight:800;letter-spacing:.06em">VOIX OFF</span><button class="chip' + (e.voiceOver ? ' on' : '') + '" data-act="toggleVo" title="Une voix off anglaise explique, Basil et Coco jouent en mime">🎙️ ' + (e.voiceOver ? 'Voix off anglaise' : 'Sans voix') + '</button></div></div>' +
       '<label class="f"><span>Idées, consignes <span class="h">(facultatif : le gag, le lieu, ce qu\'il ne faut pas oublier)</span></span><textarea id="epNotes" rows="2" placeholder="Ex. Coco veut goûter la pâte crue, Basil l\'en empêche…">' + esc(e.notes || '') + '</textarea></label>' +
       '<div class="row"><button class="btn gold big" data-act="genSb"' + (S.busy.sb ? ' disabled' : '') + '>' + (S.busy.sb ? '<span class="spin"></span> ChatGPT écrit le storyboard…' : '✨ ' + (clips.length ? 'Réécrire' : 'Écrire') + ' le storyboard') + '</button>' +
-      '<button class="btn" data-act="ideas"' + (S.busy.ideas ? ' disabled' : '') + '>' + (S.busy.ideas ? '<span class="spin"></span> Idées…' : '💡 Proposer des idées') + '</button>' +
+      '<button class="btn" data-act="ideas"' + (S.busy.ideas ? ' disabled' : '') + '>' + (S.busy.ideas ? '<span class="spin"></span> Idées…' : '🔥 Idées de drama') + '</button>' +
       '<button class="btn ghost sm" data-act="copySbPrompt" title="Pour le coller toi-même dans ChatGPT">Copier le prompt</button><button class="btn ghost sm" data-act="pasteSb">Coller une réponse</button></div>' +
       '</div>';
     // ---- recette / idées
     pitch += '<div class="glass pad col">';
-    if (S.ideas.length) {
-      pitch += '<div class="row" style="justify-content:space-between"><h3>💡 Idées</h3><button class="btn ghost sm" data-act="ideasClose">Fermer</button></div><div class="col" style="gap:8px;max-height:340px;overflow:auto">' + S.ideas.map((x, i) =>
-        '<button class="chip" data-idea="' + i + '" style="border-radius:16px;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;padding:12px 14px"><span><span class="e">' + ((P.DRAMAS[x.drama] || P.DRAMAS.auto).icon) + '</span> <b>' + esc(x.title) + '</b></span><span class="small" style="color:#ffd9b0">Hook : ' + esc(x.hook) + '</span><span class="small muted" style="font-weight:600">' + esc(x.pitch) + '</span></button>').join('') + '</div>';
+    if (false) {
     } else if (k === 'recette') {
       pitch += '<h3>🧾 La recette</h3><div class="grid2"><label class="f">Ingrédients<textarea id="epIng" rows="6" placeholder="200 g de farine&#10;2 œufs…">' + esc(e.ingredients || '') + '</textarea></label><label class="f">Étapes<textarea id="epSteps" rows="6" placeholder="Une étape par ligne">' + esc(e.steps || '') + '</textarea></label></div><p class="tiny muted">Vide ? ChatGPT propose une vraie recette de chef.</p>';
     } else {
       pitch += '<h3>' + (k === 'astuce' ? '💡 L\'astuce' : '📖 L\'histoire') + '</h3><label class="f">' + (k === 'astuce' ? 'Quelle astuce, et quel problème elle résout' : 'L\'idée de départ') + '<textarea id="epSteps" rows="7">' + esc(e.steps || '') + '</textarea></label>';
     }
     pitch += '</div></div>';
+    pitch += ideasBoard(e);
 
     // ---- frise + carrousel 3D
     if (!clips.length) h += pitch;
@@ -162,6 +163,18 @@
     return h;
   }
 
+  // Tableau d'idées de drama (gardé dans l'épisode, donc partagé avec ton pote)
+  function ideasBoard(e) {
+    const L = Array.isArray(e.ideas) ? e.ideas : [];
+    if (!L.length && !S.busy.ideas) return '<div class="glass pad row" style="margin-top:18px;justify-content:space-between"><div><h3>🔥 Idées de drama</h3><p class="small muted">ChatGPT propose 8 dramas tirés de la recette, chacun avec un hook de fou. Tu choisis, ça règle le drama, le hook et le ton.</p></div><button class="btn gold" data-act="ideas">🔥 Trouver des dramas</button></div>';
+    const lv = { facile: ['ok', 'Facile'], fou: ['bad', 'Fou'], suspense: ['warn', 'Suspense'] };
+    return '<div class="glass pad col" style="margin-top:18px"><div class="row" style="justify-content:space-between"><div><h3>🔥 Idées de drama</h3><p class="small muted">Clique une idée : elle règle le drama, le type de hook, le ton et les consignes. Ensuite « Écrire le storyboard ».</p></div><div class="row"><button class="btn" data-act="ideas"' + (S.busy.ideas ? ' disabled' : '') + '>' + (S.busy.ideas ? '<span class="spin"></span> ChatGPT cherche…' : '🔥 8 autres idées') + '</button>' + (L.length ? '<button class="btn ghost sm" data-act="ideasClear">Effacer</button>' : '') + '</div></div>' +
+      (S.busy.ideas && !L.length ? '<div class="tiles">' + Array.from({ length: 8 }, () => '<div class="tile run" style="aspect-ratio:4/3"><div class="bars"><i></i><i></i><i></i></div></div>').join('') + '</div>' :
+      '<div class="ideas">' + L.map((x, i) => { const l = lv[x.level] || ['', x.level || '']; const on = e.ideaPick === i;
+        return '<button class="idea tilt' + (on ? ' on' : '') + '" data-idea="' + i + '" style="animation-delay:' + (i * 50) + 'ms"><div class="row" style="gap:6px"><span class="pill drama">' + ((P.DRAMAS[x.drama] || P.DRAMAS.auto).icon) + ' ' + esc((P.DRAMAS[x.drama] || P.DRAMAS.auto).label) + '</span>' + (P.HOOKS[x.hookType] ? '<span class="pill">' + P.HOOKS[x.hookType].icon + ' ' + esc(P.HOOKS[x.hookType].label) + '</span>' : '') + (l[1] ? '<span class="pill ' + l[0] + '">' + esc(l[1]) + '</span>' : '') + '</div>' +
+          '<b>' + esc(x.title) + '</b><span class="hk">🎬 ' + esc(x.hook) + '</span><span class="small muted">' + esc(x.pitch) + '</span>' + (x.why ? '<span class="tiny" style="color:var(--gold);font-weight:800">⚡ ' + esc(x.why) + '</span>' : '') + (on ? '<span class="pill ok" style="align-self:flex-start">✓ choisie</span>' : '') + '</button>'; }).join('') + '</div>') + '</div>';
+  }
+
   function editor(e, i) {
     const c = (e.clips || [])[i]; if (!c) return '';
     const w = P.checkClip(e, i); const words = (c.grok || '').split(/\s+/).filter(Boolean).length;
@@ -175,6 +188,8 @@
       '</div><div class="col">' +
       '<label class="f"><span>🎥 Prompt Grok Imagine <span class="h">(anglais, 6 s)</span></span><textarea class="mono" data-cf="grok" rows="9">' + esc(c.grok) + '</textarea><span class="wc">' + words + ' mots</span></label>' +
       '<label class="f">🔊 Bruitage clé<input type="text" data-cf="sfx" value="' + esc(c.sfx) + '"></label>' +
+      (e.voiceOver ? '<label class="f"><span>🎙️ Voix off <span class="h">(anglais, 8 à 14 mots)</span></span><div class="row" style="flex-wrap:nowrap"><input type="text" data-cf="vo" value="' + esc(c.vo || '') + '" placeholder="Your cookies keep spreading? Watch this."><button class="btn sm" data-vo="' + i + '" title="Générer et écouter">' + (S.busy['vo' + i] ? '<span class="spin"></span>' : '▶') + '</button></div></label>' : '') +
+      (i === 0 ? '<button class="btn gold" data-act="hooks"' + (S.busy.hooks ? ' disabled' : '') + '>' + (S.busy.hooks ? '<span class="spin"></span> ChatGPT cherche 3 hooks…' : '🎣 3 hooks de fou au choix') + '</button>' : '') +
       '<div class="row"><input type="text" id="rwInstr" placeholder="' + (i === 0 ? 'Ex. hook encore plus choc, plus drôle…' : 'Ex. plus drôle, Coco fait tomber la farine…') + '" style="flex:1;min-width:180px"><button class="btn" data-act="rewrite"' + (S.busy.rw ? ' disabled' : '') + '>' + (S.busy.rw ? '<span class="spin"></span>' : '↻') + ' Réécrire ce clip</button></div>' +
       '<div class="chips">' + (i === 0 ? ['Plus simple', 'Hook plus choc', 'Plus drôle', 'Plus gourmand'] : ['Plus simple', 'Plus drôle', 'Plus clair']).map(x => '<button class="chip" data-quick="' + esc(x) + '" style="padding:5px 12px;font-size:.8rem">⚡ ' + x + '</button>').join('') + '</div>' +
       '<div class="row"><button class="btn sm" data-act="copyImg">Copier le prompt image</button><button class="btn sm" data-act="copyGrok">Copier le prompt Grok</button><button class="btn sm ghost" data-act="review"' + (S.busy.review ? ' disabled' : '') + '>' + (S.busy.review ? '<span class="spin"></span> Relecture…' : '🔎 Relire tout avec ChatGPT') + '</button></div>' +
@@ -257,6 +272,14 @@
       '<div class="reel">' + clips.map((c, i) => { const m = (S.media && S.media.clips[i]) || {}; return '<div class="r"><div class="frame' + (m.clip ? ' kept' : '') + '">' + (m.clip ? '<video src="' + src(m.clip) + '" muted loop preload="metadata" data-hover></video>' : m.kept ? '<img src="' + src(m.kept) + '" style="opacity:.4">' : '') + '</div>' + (i === 0 ? 'HOOK' : 'Clip ' + (i + 1)) + '</div>'; }).join('') + '</div>' +
       '<div class="row"><button class="btn" data-act="music">🎵 ' + (S.music ? esc(S.music.split(/[\\/]/).pop()) : 'Choisir une musique') + '</button>' + (S.music ? '<button class="btn sm ghost" data-act="noMusic">Sans musique</button>' : '') + '</div>' +
       '<div class="row"><button class="btn gold big" data-act="montageGpt"' + (!ready || S.busy.mtg ? ' disabled' : '') + '>🤖 Monter avec ChatGPT</button><button class="btn big" data-act="montageLocal"' + (!ready || S.busy.mtg ? ' disabled' : '') + '>⚡ Monter sur le PC</button>' + (S.busy.mtg ? '<span class="live"><span class="dot"></span>' + esc(S.montageStep || 'Montage…') + '</span>' : '') + '</div></div>';
+    if (e.voiceOver) {
+      const male = Object.entries(P.VOICES).sort((a, b) => (a[0][1] === 'm' ? -1 : 1) - (b[0][1] === 'm' ? -1 : 1));
+      h += '<div class="glass pad col" style="margin-top:18px"><div class="row" style="justify-content:space-between"><div><h3>🎙️ Voix off anglaise</h3><p class="small muted">Gratuite, fabriquée sur le PC (Kokoro). La même voix pour toutes les vidéos : le choix est partagé avec ton pote. Clique une voix pour l\'écouter.</p></div><button class="btn gold" data-act="voAll">🎙️ Générer toutes les voix</button></div>' +
+        '<div class="voices">' + male.map(([k, v]) => '<button class="voice' + (voiceOf() === k ? ' on' : '') + '" data-voice="' + k + '"><b>' + esc(v.label) + (v.best ? ' ⭐' : '') + '</b><span class="tiny muted">' + esc(v.who) + '</span></button>').join('') + '</div>' +
+        '<div class="row"><label class="f" style="width:260px">Vitesse : ' + speedOf().toFixed(2) + '×<input type="range" id="voSpeed" min="0.85" max="1.2" step="0.05" value="' + speedOf() + '"></label></div>' +
+        '<div class="col" style="gap:8px">' + clips.map((c, i) => { const m = (S.media && S.media.clips[i]) || {}; const dur = (e.voDur || {})[i];
+          return '<div class="vo-row"><span class="n">' + (i * P.CLIP_SEC) + 's</span><span class="small">' + (c.vo ? '« ' + esc(c.vo) + ' »' : '<span class="muted">Pas de phrase (storyboard)</span>') + (dur ? ' <span class="pill ' + (dur > 5.8 ? 'bad' : 'ok') + '">' + dur + ' s</span>' : '') + '</span><span class="row">' + (m.vo ? '<span class="pill ok">✓</span>' : '') + '<button class="btn sm" data-vo="' + i + '">' + (S.busy['vo' + i] ? '<span class="spin"></span>' : '▶ ' + (m.vo ? 'Refaire' : 'Générer')) + '</button></span></div>'; }).join('') + '</div></div>';
+    }
     if (last) h += '<div class="glass pad" style="margin-top:18px"><div class="player"><video src="' + src(last) + '" controls></video><div class="col"><div class="kicker">Résultat</div><h2>' + esc(last.split(/[\\/]/).pop()) + '</h2><p class="muted">Rangée dans le dossier « montage » de l\'épisode, donc aussi dans le Drive.</p><div class="row"><button class="btn" data-showfile="' + esc(last) + '">📂 Ouvrir le dossier</button></div></div></div></div>';
     return h;
   }
@@ -310,7 +333,7 @@
   }
 
   document.addEventListener('click', async (ev) => {
-    const t = ev.target.closest('[data-go],[data-open],[data-act],[data-sel],[data-kind],[data-drama],[data-tone],[data-int],[data-n],[data-idea],[data-quick],[data-keep],[data-del],[data-regen],[data-imp],[data-cpimg],[data-zoom],[data-target],[data-cpgrok],[data-impclip],[data-delclip],[data-showimg],[data-libadd],[data-librm],[data-cancel],[data-showfile],[data-ai]');
+    const t = ev.target.closest('[data-go],[data-open],[data-act],[data-sel],[data-kind],[data-drama],[data-tone],[data-int],[data-n],[data-idea],[data-hook],[data-vo],[data-voice],[data-pickhook],[data-quick],[data-keep],[data-del],[data-regen],[data-imp],[data-cpimg],[data-zoom],[data-target],[data-cpgrok],[data-impclip],[data-delclip],[data-showimg],[data-libadd],[data-librm],[data-cancel],[data-showfile],[data-ai]');
     if (!t || t.closest('.modal')) return;
     const d = t.dataset; const e = ep();
     try {
@@ -323,7 +346,10 @@
       if (d.tone) { patch({ tone: d.tone }); return soft(); }
       if (d.int) { patch({ intensity: Number(d.int) }); return soft(); }
       if (d.n) { patch({ nClips: Number(d.n) }); return soft(); }
-      if (d.idea != null) { const x = S.ideas[Number(d.idea)]; patch({ title: x.title, drama: P.DRAMAS[x.drama] ? x.drama : 'auto', tone: P.TONES[x.tone] ? x.tone : e.tone, notes: 'Hook : ' + x.hook + '\n' + x.pitch }); S.ideas = []; toast('Idée choisie : écris le storyboard ✨'); return soft(); }
+      if (d.idea != null) { const n = Number(d.idea); const x = e.ideas[n]; patch({ ideaPick: n, drama: P.DRAMAS[x.drama] ? x.drama : 'auto', hook: P.HOOKS[x.hookType] ? x.hookType : 'auto', tone: P.TONES[x.tone] ? x.tone : e.tone, notes: 'Idée : ' + x.title + '\nHook (0–2 s) : ' + x.hook + '\nDrama : ' + x.pitch }); toast('Idée choisie : « Écrire le storyboard » ✨'); return soft(); }
+      if (d.hook) { patch({ hook: d.hook }); return soft(); }
+      if (d.vo != null) return speakClip(Number(d.vo), true);
+      if (d.voice) { S.studio = await bc.setStudio({ voice: d.voice }); soft(); return previewVoice(d.voice); }
       if (d.quick) { $('#rwInstr').value = d.quick; return rewrite(); }
       if (d.keep != null) { await bc.keep(e.id, Number(d.keep), d.f); await loadMedia(); toast('Image gardée ✓'); return soft(); }
       if (d.del) { ev.stopPropagation(); await bc.discard(d.del); await loadMedia(); return soft(); }
@@ -345,11 +371,19 @@
         case 'genSb': return genStoryboard();
         case 'ideas': {
           S.busy.ideas = true; soft();
-          try { const r = P.parseJson(await ask(P.ideasPrompt(e, S.ideas.map(x => x.title)), 'Idées')); S.ideas = (r.ideas || []).slice(0, 8); }
+          try { const r = P.parseJson(await ask(P.ideasPrompt(e, (e.ideas || []).map(x => x.title)), 'Idées de drama')); const L = (r.ideas || []).filter(x => x && x.title).slice(0, 8); if (!L.length) throw new Error('Aucune idée dans la réponse'); patch({ ideas: L, ideaPick: null }, true); }
           catch (x) { err(x); }
           S.busy.ideas = false; return soft();
         }
-        case 'ideasClose': S.ideas = []; return soft();
+        case 'ideasClear': patch({ ideas: [], ideaPick: null }); return soft();
+        case 'hooks': {
+          S.busy.hooks = true; soft();
+          try { const r = P.parseJson(await ask(P.hooksPrompt(e), 'Hooks')); const L = (r.hooks || []).filter(x => x && x.image).slice(0, 3); if (!L.length) throw new Error('Aucun hook dans la réponse'); hooksModal(L); }
+          catch (x) { err(x); }
+          S.busy.hooks = false; return soft();
+        }
+        case 'voAll': return speakAll();
+        case 'toggleVo': patch({ voiceOver: !e.voiceOver }); return soft();
         case 'copySbPrompt': return copy(P.storyboardPrompt(e));
         case 'pasteSb': {
           const txt = await navigator.clipboard.readText().catch(() => '') || prompt('Colle la réponse de ChatGPT (le JSON) :') || '';
@@ -402,6 +436,51 @@
     const r = await bc.genImages(id, e.id, indexes, !!again);
     toast(r.queued ? indexes.length + ' image(s) ajoutée(s) à la file' : 'ChatGPT démarre : ' + indexes.length + ' image(s)');
   }
+  function hooksModal(L) {
+    const e = ep(); const m = document.createElement('div'); m.className = 'modal';
+    m.innerHTML = '<div class="box glass pad col" style="width:min(1100px,94vw);gap:16px"><div><div class="kicker">Clip 1 · 0 → 6 s</div><h2 style="font-size:1.8rem">Choisis ton hook</h2><p class="muted small">Il remplace le clip 1 actuel. Pense à relire le clip 2 pour la continuité.</p></div><div class="hookpick">' +
+      L.map((x, i) => '<div class="idea tilt" style="animation-delay:' + (i * 90) + 'ms"><div class="row" style="gap:6px">' + (x.type ? '<span class="pill drama">' + esc(x.type) + '</span>' : '') + '</div><b>' + esc(x.title || 'Hook ' + (i + 1)) + '</b>' + (x.why ? '<span class="tiny" style="color:var(--gold);font-weight:800">⚡ ' + esc(x.why) + '</span>' : '') + '<span class="small">' + esc(x.image) + '</span><pre class="prompt">' + esc(x.grok) + '</pre>' + (x.vo ? '<span class="small" style="color:#ffd9b0">🎙️ « ' + esc(x.vo) + ' »</span>' : '') + '<button class="btn gold" data-take="' + i + '">Prendre ce hook</button></div>').join('') +
+      '</div><div class="row" style="justify-content:flex-end"><button class="btn ghost" data-x>Garder l\'actuel</button></div></div>';
+    document.body.appendChild(m); tiltAll(m);
+    m.addEventListener('click', (ev) => {
+      if (ev.target === m || ev.target.closest('[data-x]')) return m.remove();
+      const t = ev.target.closest('[data-take]'); if (!t) return;
+      const c = P.normClip(L[Number(t.dataset.take)]); setClip(0, Object.assign(c, { ok: false })); m.remove(); S.sel = 0; toast('Nouveau hook en place ✓'); soft();
+    });
+  }
+
+  // ------------------------------------------------------------------ voix off (Kokoro, gratuite, sur le PC)
+  let ttsP = null;
+  function tts() {
+    if (!ttsP) ttsP = (async () => {
+      toast('Chargement de la voix… (la 1re fois, ~90 Mo à télécharger)');
+      const { KokoroTTS } = await import('./vendor/kokoro.web.js');
+      return KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', { dtype: 'q8', device: 'wasm' });
+    })().catch(x => { ttsP = null; throw x; });
+    return ttsP;
+  }
+  const voiceOf = () => (S.studio && S.studio.voice) || 'am_michael';
+  const speedOf = () => Number(S.studio && S.studio.speed) || 1;
+  async function synth(text) { const t = await tts(); const a = await t.generate(text, { voice: voiceOf(), speed: speedOf() }); return { blob: a.toBlob(), sec: a.audio.length / a.sampling_rate }; }
+  function play(blob) { const u = URL.createObjectURL(blob); const a = new Audio(u); a.play().catch(() => {}); a.onended = () => URL.revokeObjectURL(u); }
+  async function speakClip(i, listen) {
+    const e = ep(); const text = String(((e.clips || [])[i] || {}).vo || '').trim(); if (!text) return toast('Écris d\'abord la phrase de voix off');
+    S.busy['vo' + i] = true; soft();
+    try {
+      const r = await synth(text);
+      await bc.saveVo(e.id, i, new Uint8Array(await r.blob.arrayBuffer()));
+      const voDur = Object.assign({}, e.voDur || {}, { [i]: Math.round(r.sec * 10) / 10 }); patch({ voDur });
+      if (listen) play(r.blob);
+      if (r.sec > 5.8) toast('⚠️ Voix du clip ' + (i + 1) + ' : ' + r.sec.toFixed(1) + ' s, trop longue pour 6 s : raccourcis la phrase');
+      await loadMedia();
+    } catch (x) { err(x); }
+    S.busy['vo' + i] = false; soft();
+  }
+  async function speakAll() { const n = (ep().clips || []).length; for (let i = 0; i < n; i++) await speakClip(i, false); toast('Voix off prêtes ✓'); }
+  async function previewVoice(v) {
+    try { const t = await tts(); const a = await t.generate('Okay, your cookies keep spreading flat? Here is the fix, watch this.', { voice: v, speed: speedOf() }); play(a.toBlob()); } catch (x) { err(x); }
+  }
+
   function lightbox(f) {
     const m = document.createElement('div'); m.className = 'lightbox';
     m.innerHTML = /\.(mp4|mov|webm)$/i.test(f) ? '<video src="' + src(f) + '" controls autoplay></video>' : '<img src="' + src(f) + '" alt="">';
@@ -424,6 +503,7 @@
   document.addEventListener('change', async (ev) => {
     const t = ev.target;
     if (t.id === 'clipOk') { setClip(S.sel, { ok: t.checked }); soft(); }
+    if (t.id === 'voSpeed') { S.studio = await bc.setStudio({ speed: Number(t.value) }); soft(); }
     if (t.id === 'pMin' || t.id === 'pMax') { S.info.settings = await bc.setSettings({ pauseMin: Number($('#pMin').value) || 8, pauseMax: Number($('#pMax').value) || 20 }); toast('Enregistré ✓'); }
   });
   document.addEventListener('keydown', (ev) => {
@@ -482,7 +562,7 @@
   async function boot() {
     particles();
     const t0 = Date.now();
-    try { S.info = await bc.info(); await loadEps(); await loadLib(); await loadMedia(); } catch (x) { err(x); }
+    try { S.info = await bc.info(); S.studio = await bc.studio().catch(() => ({})); await loadEps(); await loadLib(); await loadMedia(); } catch (x) { err(x); }
     S.thumbs = {};
     for (const e of S.eps.slice(0, 24)) { try { const m = await bc.media(e.id); const f = m.clips.find(c => c.kept); if (f) S.thumbs[e.id] = f.kept; } catch (_) {} }
     buildDock();
