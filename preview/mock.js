@@ -33,6 +33,7 @@
     sbPrompt: () => later(''), ask: () => later('{}'), genImages: () => later({}), keep: () => later(), discard: () => later(), importImage: () => later(),
     gptPause: () => later(), gptResume: () => later(), gptStop: () => later(), gptCancel: () => later(),
     grokTarget: (t) => later(t), importClip: () => later(), removeClip: () => later(), pickMusic: () => later('Basil_and_Coco_30_secondes.mp3'), runMontage: () => later({}), gptMontage: () => later({}),
+    studio: () => later({ voice: 'am_michael', speed: 1 }), setStudio: (s) => later(s), saveVo: () => later(),
     libAdd: () => later(), libRemove: () => later(), open: () => later(), show: () => later(), setSettings: (s) => later(s), pickRoot: () => later(null), installUpdate: () => later(),
     onGpt: (fn) => { window.__mockGpt = fn; return () => {}; }, onGptDone: noop, onImage: noop, onGrokDownload: noop, onMontage: noop, onShared: noop, onUpdate: (fn) => { window.__mockUpd = fn; return () => {}; },
     isApp: false
