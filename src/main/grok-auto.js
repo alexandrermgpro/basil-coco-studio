@@ -81,17 +81,29 @@ class GrokAutomation {
   }
   async _setReference() { return 'ok'; } // vérifié sur Grok : l'image importée est « Référence » par défaut
   async _prompt(text) {
-    await this._ev(`const e = ed(); e.focus(); const s = getSelection(); s.selectAllChildren(e); s.collapseToEnd(); return 1`);
-    await this.driver.cdp('Input.insertText', { text: ' ' + String(text).replace(/\s*\n+\s*/g, ' ').trim() });
-    await sleep(500);
-    const n = await this._ev(`return (ed().innerText || '').length`);
-    if (n < String(text).length * 0.8) throw new Error('Le prompt n\'a pas pu être écrit dans Grok');
+    const want = String(text || '').replace(/\s*\n+\s*/g, ' ').trim();
+    const probe = want.slice(0, 24);
+    const has = () => this._ev(`return (ed().innerText || '').indexOf(${JSON.stringify(probe)}) >= 0`).catch(() => false);
+    try { await this.driver.focus && this.driver.focus(); } catch (_) {}
+    const W = JSON.stringify(want);
+    const methods = [
+      // 1) collage (vérifié sur Grok)
+      `const e = ed(); e.focus(); const s = getSelection(); s.selectAllChildren(e); s.collapseToEnd(); const dt = new DataTransfer(); dt.setData('text/plain', ${W}); e.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); return 1`,
+      // 2) saisie directe
+      `const e = ed(); e.focus(); const s = getSelection(); s.selectAllChildren(e); s.collapseToEnd(); document.execCommand('insertText', false, ${W}); return 1`
+    ];
+    for (const m of methods) { await this._ev(m).catch(() => {}); await sleep(700); if (await has()) return; }
+    await this._ev(`const e = ed(); e.focus(); const s = getSelection(); s.selectAllChildren(e); s.collapseToEnd(); return 1`).catch(() => {});
+    await this.driver.cdp('Input.insertText', { text: want }).catch(() => {});
+    await sleep(700);
+    if (await has()) return;
+    throw new Error('Le prompt n\'a pas pu être écrit dans Grok');
   }
   async _sendAndWait(c) {
     const url0 = await this._ev(`return location.href`);
     await this._ev(`click(btn('Valider')); return 1`);
     let postId = '';
-    for (let k = 0; k < 40; k++) { this._chk(); const u = await this._ev(`return location.href`); const m = u.match(/imagine\/post\/([0-9a-f-]+)/); if (m && u !== url0) { postId = m[1]; break; } await sleep(500); }
+    for (let k = 0; k < 50; k++) { this._chk(); const u = await this._ev(`return location.href`); const m = u.match(/imagine\/post\/([0-9a-f-]+)/); if (m && u !== url0) { postId = m[1]; break; } if (k === 10 || k === 24) await this._ev(`click(btn('Valider')); return 1`).catch(() => {}); await sleep(500); }
     if (!postId) throw new Error('Grok n\'a pas pris la demande (envoi sans effet)');
     this._emit({ step: 'Grok génère la vidéo…' });
     const end = Date.now() + 8 * 60000;
@@ -134,7 +146,7 @@ class GrokAutomation {
             const video = await this.driver.fetchVideo(src);
             await this.saveVideo(c, video);
             c.state = 'faite'; report.ok++; lastErr = null; break;
-          } catch (e) { lastErr = e; if (this.state.stopped) break; this._emit({ step: c.label + ' · nouvel essai' }); await sleep(2000); }
+          } catch (e) { lastErr = e; if (this.state.stopped) break; this._emit({ step: c.label + ' · ' + e.message + ' · nouvel essai' }); await sleep(2000); }
         }
         if (lastErr && c.state !== 'faite') { c.state = this.state.stopped ? 'annulée' : 'échec'; report.failed.push({ id: c.id, i: c.i, error: lastErr.message }); }
         this._emit({ done: k + 1 });
