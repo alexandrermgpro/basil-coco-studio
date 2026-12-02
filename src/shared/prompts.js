@@ -405,11 +405,11 @@
       'Tu es le community manager du studio « Basil et Coco » (cuisine, deux personnages 3D : Basil l\'ours et Coco le raton laveur). ' + GENDER,
       'Vidéo verticale « ' + (ep.title || '') + ' » (' + k.label + '). Résumé : ' + (ep.logline || ''),
       story ? 'Les scènes :\n' + story : '',
-      'Écris la publication pour TikTok, Instagram Reels et Facebook, en FRANÇAIS :',
-      '- TITRE : une accroche de 40 à 70 caractères qui donne envie de regarder (curiosité, promesse ou petit drame), 1 ou 2 emojis maximum.',
-      '- DESCRIPTION : 3 à 5 lignes courtes. Ligne 1 = l\'accroche. Puis ce qu\'on va découvrir sans tout révéler. Termine par UNE question qui pousse à commenter (ex. un choix, un avis, « et toi, tu fais comment ? »), puis « Abonne-toi pour la suite 🍪 ».',
-      '- HASHTAGS : 12 à 15 hashtags, du plus large au plus précis (cuisine, recette, astuce, pâtisserie… + le sujet de la vidéo).',
-      '- COUVERTURE : le texte court (2 à 5 mots, en français) écrit en gros au milieu de l\'image de couverture : l\'astuce, le nom du plat ou une question qui intrigue.',
+      'Écris la publication pour TikTok, Instagram Reels et Facebook. Le TITRE, la DESCRIPTION et le texte de COUVERTURE doivent être écrits en ANGLAIS (le public est international) ; seules tes consignes sont en français.',
+      '- TITRE (English) : une accroche de 40 à 70 caractères qui donne envie de regarder (curiosité, promesse ou petit drame), 1 ou 2 emojis maximum.',
+      '- DESCRIPTION (English) : 3 à 5 lignes courtes. Ligne 1 = l\'accroche. Puis ce qu\'on va découvrir sans tout révéler. Termine par UNE question qui pousse à commenter (ex. un choix, un avis, « What about you? »), puis « Follow for more 🍪 ».',
+      '- HASHTAGS : 12 à 15 hashtags COURTS et POPULAIRES, pensés pour être vus par un maximum de monde. Mélange : (1) les hashtags les plus utilisés du moment sur TikTok / Reels pour le public le plus large (ex. #fyp #foryou #viral #trending #foodtok #recipe #easyrecipes…), en te basant sur ce qui marche actuellement ; (2) quelques hashtags directement liés au sujet de CETTE vidéo (ex. pour des citrons : #lemon #citrus #lemonade…). Pas de hashtag long, rare ou trop spécifique que presque personne n\'utilise. Des hashtags français sont acceptés s\'ils sont très utilisés.',
+      '- COUVERTURE (English) : le texte court (2 à 5 mots) écrit en gros au milieu de l\'image de couverture : l\'astuce, le nom du plat ou une question qui intrigue.',
       'Réponds en TEXTE, exactement dans ce format :',
       '=== PUBLICATION',
       'TITRE : …',
@@ -420,7 +420,7 @@
   }
   function parsePublish(text) {
     const t = cut('publish', text); const g = (a, b) => { const m = t.match(new RegExp(a + '\\s*:\\s*([\\s\\S]*?)' + (b ? '(?=\\n\\s*' + b + '\\s*:|$)' : '$'), 'i')); return m ? m[1].trim() : ''; };
-    return { title: g('TITRE', 'DESCRIPTION').replace(/^["«]|["»]$/g, ''), description: g('DESCRIPTION', 'HASHTAGS'), hashtags: g('HASHTAGS', 'COUVERTURE').replace(/\s*\n\s*/g, ' '), cover: g('COUVERTURE', '').split('\n')[0].replace(/^["«]|["»]$/g, '').trim() };
+    return { title: g('TITRE', 'DESCRIPTION').replace(/^["«]|["»]$/g, ''), description: (g('DESCRIPTION', 'HASHTAGS') + '\n\n' + g('HASHTAGS', 'COUVERTURE').replace(/\s*\n\s*/g, ' ')).trim(), hashtags: '', cover: g('COUVERTURE', '').split('\n')[0].replace(/^["«]|["»]$/g, '').trim() };
   }
   /** Couverture de la vidéo (image 9:16 qui donne envie de cliquer, avec un court texte au milieu). */
   function coverPrompt(ep, refs, hook) {
@@ -434,7 +434,7 @@
       'Génère l\'image de COUVERTURE d\'une vidéo TikTok / Reels intitulée « ' + (ep.title || '') + ' ».',
       by,
       'Elle doit donner envie de cliquer : couleurs vives et contrastées, sujet très lisible même en miniature, expressions marquées.',
-      'TEXTE au MILIEU de l\'image : ' + (hook ? '« ' + hook + ' »' : 'une accroche de 2 à 5 mots en français (ex. le nom de l\'astuce, du plat ou une question qui intrigue)') + ', en très grosses lettres blanches avec contour sombre épais, parfaitement lisibles, sans faute d\'orthographe.',
+      'TEXTE au MILIEU de l\'image : ' + (hook ? '« ' + hook + ' »' : 'une accroche de 2 à 5 mots en anglais (ex. le nom de l\'astuce, du plat ou une question qui intrigue)') + ', en très grosses lettres blanches avec contour sombre épais, parfaitement lisibles, sans faute d\'orthographe.',
       c.image ? 'Inspire-toi de ce moment : ' + String((ep.kind === 'recette' ? last.image : c.image) || '').trim() : '',
       (refs && refs.length) ? 'Garde exactement Basil, Coco et la cuisine des images jointes.' : '',
       'Basil et Coco sont deux garçons. Style 3D cinéma chaleureux. Format vertical 9:16. Le seul texte de l\'image est l\'accroche du milieu.'

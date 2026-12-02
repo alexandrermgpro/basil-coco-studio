@@ -434,8 +434,8 @@
     let h = '<div class="glass pad col" style="margin-top:18px"><div class="row" style="justify-content:space-between"><div><h3>📣 Publication</h3><p class="small muted">Titre, description avec hashtags et couverture, prêts à copier-coller sur TikTok, Instagram et Facebook. Tout reste modifiable.</p></div>' +
       '<button class="btn gold" data-act="pubMake"' + (running ? ' disabled' : '') + '>' + (running ? '<span class="spin"></span> ChatGPT écrit…' : pub.title ? '↻ Réécrire' : '✨ Créer titre, description et couverture') + '</button></div>';
     if (pub.title || pub.description) {
-      h += '<div class="pubgrid"><div class="col" style="gap:12px">' + field('pubTitle', '🏷️ Titre', pub.title, 2) + field('pubDesc', '📝 Description', pub.description, 6) + field('pubTags', '#️⃣ Hashtags', pub.hashtags, 3) +
-        '<button class="btn" data-cppub="all">📋 Tout copier (titre + description + hashtags)</button></div>';
+      h += '<div class="pubgrid"><div class="col" style="gap:12px">' + field('pubTitle', '🏷️ Titre', pub.title, 2) + field('pubDesc', '📝 Description + hashtags', pub.description, 9) +
+        '<button class="btn" data-cppub="all">📋 Tout copier (titre + description)</button></div>';
     } else h += '<div class="pubgrid"><div class="empty" style="min-height:120px">' + (running ? 'ChatGPT écrit le titre et la description…' : 'Pas encore de texte : il se crée tout seul quand tu cliques sur Monter.') + '</div>';
     h += '<div class="col" style="gap:8px;align-items:stretch"><b class="small">🖼️ Couverture</b><div class="frame' + (cv.kept ? ' kept' : '') + (covRun ? ' loading' : '') + '" style="min-height:260px;aspect-ratio:9/16;max-width:220px;margin:0 auto">' +
       (covRun ? '<span>ChatGPT dessine…</span>' : cShow ? '<img src="' + src(cShow) + '" alt="" data-zoom="' + esc(cShow) + '">' : '<span>Pas encore de couverture</span>') + '</div>' +
@@ -555,7 +555,7 @@
       if (d.redo != null) { ev.stopPropagation(); await bc.discard(d.f); await loadMedia(); soft(); return genImgs([Number(d.redo)], true); }
       if (d.regen != null) return regenImg(Number(d.regen));
       if (d.ckeep) { const cv = (S.media && S.media.cover) || { candidates: [] }; const others = (cv.candidates || []).filter(f => f !== d.ckeep); await bc.keep(e.id, 99, d.ckeep); for (const f of others) { try { await bc.discard(f); } catch (_) {} } await loadMedia(); toast('Couverture gardée ✓'); return soft(); }
-      if (d.cppub) { const p = e.pub || {}; return copy(d.cppub === 'all' ? [p.title, '', p.description, '', p.hashtags].join('\n') : d.cppub === 'pubTitle' ? p.title : d.cppub === 'pubDesc' ? p.description : p.hashtags); }
+      if (d.cppub) { const p = e.pub || {}; return copy(d.cppub === 'all' ? [p.title, '', p.description].join('\n') : d.cppub === 'pubTitle' ? p.title : d.cppub === 'pubDesc' ? p.description : p.hashtags); }
       if (d.vkeep != null) { const k = Number(d.vkeep); const others = ((S.media && S.media.clips[k]) || { clipCands: [] }).clipCands.filter(f => f !== d.f); await bc.keepVideo(e.id, k, d.f); for (const f of others) { try { await bc.discard(f); } catch (_) {} } await loadMedia(); toast('Clip gardé ✓'); return soft(); }
       if (d.vregen != null) return regenVid(Number(d.vregen));
       if (d.grab != null) { ev.stopPropagation(); const id = wvId('chatgpt'); if (!id) return toast('Ouvre ChatGPT dans le panneau'); try { await bc.grabImage(id, e.id, Number(d.grab)); await loadMedia(); toast('Image récupérée ✓'); return soft(); } catch (x) { return toast(x.message); } }
