@@ -1,5 +1,6 @@
 // Moteur repris de TED Manager (Annonce IA). Modifications : réponse écrite lue jusqu'à 30 000 caractères (storyboards) ;
-// option c.accept(texte) pour reconnaître une réponse complète (JSON) même si l'attente normale échoue.
+// option c.accept(texte) pour reconnaître une réponse complète (JSON) même si l'attente normale échoue ;
+// sélecteurs de la nouvelle interface ChatGPT (déc. 2026 : data-message-role, data-composer-submit, mobile-composer-prompt).
 // Auto-Pilotematique de ChatGPT (page intégrée au studio, ton compte ChatGPT habituel).
 // Pour chaque commande : nouvelle discussion (option), photos jointes, prompt collé, envoi,
 // attente de la fin de génération, téléchargement des images et rangement sous le bon article.
@@ -11,12 +12,12 @@
 // Sélecteurs de l'interface ChatGPT, avec plusieurs variantes (l'interface change de temps en temps)
 const PROVIDERS = {
   chatgpt: { label: 'ChatGPT', url: 'https://chatgpt.com/', referer: 'https://chatgpt.com/', sel: {
-    composer: ['div#prompt-textarea[contenteditable="true"]', '.ProseMirror[contenteditable="true"]', '#prompt-textarea', 'div[contenteditable="true"][data-virtualkeyboard="true"]', 'form div[contenteditable="true"]', 'textarea'],
+    composer: ['div#prompt-textarea[contenteditable="true"]', '.ProseMirror[contenteditable="true"]', '#prompt-textarea', 'textarea[data-mobile-composer-prompt]', '#mobile-composer-prompt', '[data-composer-editor-host] [contenteditable="true"]', 'div[contenteditable="true"][data-virtualkeyboard="true"]', 'form div[contenteditable="true"]', 'textarea'],
     fileInput: ['input[type="file"][multiple]', 'input[type="file"]'],
-    send: ['[data-testid="send-button"]', '#composer-submit-button', 'button[aria-label*="Envoyer"]', 'button[aria-label*="Send"]', 'form button[type="submit"]'],
-    stop: ['[data-testid="stop-button"]', 'button[data-testid*="stop"]', 'button[aria-label*="Arrêter"]', 'button[aria-label*="Interrompre"]', 'button[aria-label*="Stop"]'],
-    assistant: ['[data-message-author-role="assistant"]', '[data-turn="assistant"]', '.agent-turn'],
-    user: ['[data-message-author-role="user"]', '[data-turn="user"]', '[data-testid="user-message"]'],
+    send: ['[data-testid="send-button"]', '#composer-submit-button', 'button[data-composer-submit][aria-label*="Envoyer"]', 'button[data-composer-submit][aria-label*="Send"]', 'button[aria-label*="Envoyer"]', 'button[aria-label*="Send"]', 'form button[type="submit"]'],
+    stop: ['[data-testid="stop-button"]', 'button[data-testid*="stop"]', 'button[data-composer-submit][aria-label*="Arrêter"]', 'button[data-composer-submit][aria-label*="Stop"]', 'button[aria-label*="Arrêter"]', 'button[aria-label*="Interrompre"]', 'button[aria-label*="Stop"]'],
+    assistant: ['[data-message-author-role="assistant"]', '[data-turn="assistant"]', '.agent-turn', '[data-message-role="assistant"]'],
+    user: ['[data-message-author-role="user"]', '[data-turn="user"]', '[data-testid="user-message"]', '[data-message-role="user"]'],
     uploading: ['[role="progressbar"]', '[class*="uploading"]', 'circle[class*="progress"]'] } },
   gemini: { label: 'Gemini', url: 'https://gemini.google.com/app', referer: 'https://gemini.google.com/', sel: {
     composer: ['rich-textarea .ql-editor[contenteditable="true"]', 'div.ql-editor[contenteditable="true"]', 'div[contenteditable="true"][role="textbox"]', 'textarea'],

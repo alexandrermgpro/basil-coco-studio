@@ -275,7 +275,7 @@ function registerIpc() {
     const root = document.querySelector('main') || document.body;
     const pres = [...root.querySelectorAll('pre')]; const lp = pres[pres.length - 1];
     if (lp && /[{]/.test(lp.textContent || '')) return (lp.querySelector('code') || lp).textContent;
-    const m = [...root.querySelectorAll('[data-message-author-role="assistant"], [data-turn="assistant"], .agent-turn')]; const l = m[m.length - 1];
+    const m = [...root.querySelectorAll('[data-message-author-role="assistant"], [data-turn="assistant"], .agent-turn, [data-message-role="assistant"]')]; const l = m[m.length - 1];
     if (l) return l.innerText;
     return (root.innerText || '').slice(-20000);
   })()`, true));
