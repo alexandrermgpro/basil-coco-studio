@@ -148,7 +148,7 @@ function watchGptDownloads() {
     }
     const t = gptDownload; if (!t) return; // téléchargement normal : rien d'automatique
     const ep = store.find(t.epId); const name = item.getFilename() || 'montage.mp4';
-    const dst = path.join(ep._dir, 'montage', store.dirName(ep) + ' (ChatGPT)' + (path.extname(name) || '.mp4'));
+    const dst = path.join(montCandDir(ep), store.dirName(ep) + ' ChatGPT ' + Date.now().toString(36) + (path.extname(name) || '.mp4'));
     item.setSavePath(dst);
     send('montage:step', { epId: t.epId, step: 'Téléchargement de la vidéo de ChatGPT…' });
     item.once('done', (_ev, state) => {
@@ -168,6 +168,7 @@ const CLICK_LAST_LINK = `(() => {
 
 // ---------------------------------------------------------------- ChatGPT automatique
 let gpt = null;           // GptAutomation en cours
+const montCandDir = (ep) => path.join(app.getPath('userData'), 'montages-a-valider', ep.id);
 let grokAuto = null;      // GrokAutomation en cours
 const textWaiters = new Map(); // id de commande → { resolve, reject }
 function driverFor(wc, referer) {
@@ -275,7 +276,9 @@ function registerIpc() {
     for (let i = 0; i < n; i++) out.push({ kept: store.kept(ep, i), candidates: store.candidates(ep, i), clip: store.clip(ep, i), clipCands: store.clipCandidates(ep, i), vo: store.vo(ep, i) });
     const mdir = path.join(ep._dir, 'montage');
     const montages = fs.existsSync(mdir) ? fs.readdirSync(mdir).filter(f => /\.mp4$/i.test(f)).map(f => path.join(mdir, f)) : [];
-    return { clips: out, montages, dir: ep._dir };
+    const cdir = montCandDir(ep);
+    const cands = fs.existsSync(cdir) ? fs.readdirSync(cdir).filter(f => /\.mp4$/i.test(f)).sort().map(f => path.join(cdir, f)) : [];
+    return { clips: out, montages, montageCand: cands.slice(-1)[0] || null, dir: ep._dir };
   });
 
   // Storyboard : écrit, réécrit ou relu par ChatGPT
@@ -401,10 +404,11 @@ function registerIpc() {
     const ep = store.find(epId); if (!ep) throw new Error('Épisode introuvable');
     const clips = []; const n = (ep.clips || []).length;
     for (let i = 0; i < n; i++) { const c = store.clip(ep, i); if (!c) throw new Error('Il manque le clip ' + (i + 1)); clips.push(c); }
-    const out = path.join(ep._dir, 'montage', store.dirName(ep) + '.mp4');
+    const cd0 = montCandDir(ep); if (fs.existsSync(cd0)) for (const f of fs.readdirSync(cd0)) { try { fs.unlinkSync(path.join(cd0, f)); } catch (_) {} } // un montage non validé est supprimé quand on en refait un
+    const out = path.join(cd0, store.dirName(ep) + ' ' + Date.now().toString(36) + '.mp4');
     const voices = ep.voiceOver ? clips.map((_, i) => ({ file: store.vo(ep, i), start: i * P.CLIP_SEC + 0.25 })).filter(v => v.file) : [];
     if (ep.voiceOver && voices.length < clips.length) throw new Error('Il manque la voix off de ' + (clips.length - voices.length) + ' clip(s) : génère-les dans Montage → Voix off.');
-    return montage.assemble({ clips, out, voices, music: opts && opts.music, musicVolume: (opts && opts.volume) || 0.35, onStep: (s) => send('montage:step', { epId, step: s }) });
+    return montage.assemble({ clips, out, voices, music: opts && opts.music, musicVolume: (opts && opts.musicVolume) || (opts && opts.volume) || 0.35, clipVolume: opts && opts.clipVolume != null ? opts.clipVolume : undefined, voiceVolume: (opts && opts.voiceVolume) || 1.6, onStep: (s) => send('montage:step', { epId, step: s }) });
   });
 
   // Montage fait par ChatGPT : clips joints + consignes → lien de téléchargement récupéré tout seul
@@ -414,11 +418,12 @@ function registerIpc() {
     for (let i = 0; i < n; i++) { const c = store.clip(ep, i); if (!c) throw new Error('Il manque le clip ' + (i + 1)); clips.push(c); }
     const vos = ep.voiceOver ? clips.map((_, i) => store.vo(ep, i)).filter(Boolean) : [];
     const files = clips.concat(opts && opts.music ? [opts.music] : []).concat(vos);
+    { const cd0 = montCandDir(ep); if (fs.existsSync(cd0)) for (const f of fs.readdirSync(cd0)) { try { fs.unlinkSync(path.join(cd0, f)); } catch (_) {} } }
     send('montage:step', { epId, step: 'Envoi des ' + n + ' clips à ChatGPT…' });
     const id = 'mtg-' + Date.now().toString(36);
     const text = await new Promise((resolve, reject) => {
       textWaiters.set(id, { resolve, reject });
-      try { startGpt(wcId, [{ id, label: 'Montage · ' + (ep.title || ''), files, prompt: P.montagePrompt(ep, n, { music: !!(opts && opts.music), voices: vos.length ? clips.map((_, i) => store.vo(ep, i) ? i : -1).filter(i => i >= 0) : [] }), slots: [], expectText: true, newChat: true }], { startNewChat: true }); }
+      try { startGpt(wcId, [{ id, label: 'Montage · ' + (ep.title || ''), files, prompt: P.montagePrompt(ep, n, { music: !!(opts && opts.music), fix: String((opts && opts.fix) || '').slice(0, 500), voices: vos.length ? clips.map((_, i) => store.vo(ep, i) ? i : -1).filter(i => i >= 0) : [] }), slots: [], expectText: true, newChat: true }], { startNewChat: true }); }
       catch (e) { textWaiters.delete(id); reject(e); }
     });
     send('montage:step', { epId, step: 'ChatGPT a répondu, récupération du fichier…' });
@@ -428,6 +433,19 @@ function registerIpc() {
     const res = await got;
     return Object.assign(res, await montage.probe(res.file).catch(() => ({})), { text: String(text).slice(0, 400) });
   });
+
+  // Validation du montage : seul un montage validé est rangé dans le dossier partagé (Drive)
+  handle('montage:keep', (epId, file) => {
+    const ep = store.find(epId); if (!ep) throw new Error('Épisode introuvable');
+    if (!path.resolve(file).startsWith(path.resolve(montCandDir(ep)))) throw new Error('Fichier non reconnu');
+    const dir = path.join(ep._dir, 'montage'); fs.mkdirSync(dir, { recursive: true });
+    const base = path.join(dir, store.dirName(ep)); let dst = base + '.mp4';
+    if (fs.existsSync(dst)) fs.renameSync(dst, base + ' (ancien ' + Date.now().toString(36) + ').mp4');
+    fs.copyFileSync(file, dst);
+    for (const f of fs.readdirSync(montCandDir(ep))) { try { fs.unlinkSync(path.join(montCandDir(ep), f)); } catch (_) {} }
+    return dst;
+  });
+  handle('montage:discard', (epId) => { const ep = store.find(epId); if (!ep) return false; const d = montCandDir(ep); if (fs.existsSync(d)) for (const f of fs.readdirSync(d)) { try { fs.unlinkSync(path.join(d, f)); } catch (_) {} } return true; });
 
   // Voix off
   // Voix faite ailleurs (ElevenLabs…) : importer un fichier pour un clip
@@ -529,7 +547,7 @@ app.whenReady().then(() => {
   store = new Store(settings.root);
   protocol.handle('bcfile', (req) => {
     const u = new URL(req.url); const p = decodeURIComponent(u.searchParams.get('p') || '');
-    if (!p || !path.resolve(p).startsWith(path.resolve(settings.root))) return new Response('interdit', { status: 403 });
+    if (!p || !(path.resolve(p).startsWith(path.resolve(settings.root)) || path.resolve(p).startsWith(path.resolve(path.join(app.getPath('userData'), 'montages-a-valider'))))) return new Response('interdit', { status: 403 });
     // Les vidéos ont besoin des requêtes « Range » (lecture, avance, pause) : on les gère nous-mêmes
     try {
       const st = fs.statSync(p); const size = st.size; const ext = path.extname(p).toLowerCase();

@@ -31,7 +31,7 @@ async function probe(file) {
  * clips : chemins dans l'ordre. out : fichier final. music : chemin optionnel.
  * onStep(texte) : progression.
  */
-async function assemble({ clips, out, music, voices, musicVolume = 0.35, onStep = () => {} }) {
+async function assemble({ clips, out, music, voices, musicVolume = 0.35, clipVolume, voiceVolume = 1.6, onStep = () => {} }) {
   if (!clips.length) throw new Error('Aucun clip à monter');
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'bc-montage-'));
   try {
@@ -61,10 +61,10 @@ async function assemble({ clips, out, music, voices, musicVolume = 0.35, onStep 
       const D = duration.toFixed(2), fadeStart = Math.max(0, duration - 1.5).toFixed(2);
       const args = ['-i', joined]; const f = []; const mix = [];
       // Avec une voix off, le son des clips et la musique passent en dessous
-      f.push('[0:a]volume=' + (vos.length ? 0.55 : 1) + '[a0]'); mix.push('[a0]');
+      f.push('[0:a]volume=' + (clipVolume != null ? clipVolume : (vos.length ? 0.55 : 1)) + '[a0]'); mix.push('[a0]');
       let k = 1;
-      if (hasMusic) { args.push('-stream_loop', '-1', '-i', music); f.push(`[${k}:a]volume=${vos.length ? Math.min(musicVolume, 0.18) : musicVolume},atrim=0:${D},afade=t=out:st=${fadeStart}:d=1.5[m]`); mix.push('[m]'); k++; }
-      for (const v of vos) { args.push('-i', v.file); const ms = Math.round((v.start || 0) * 1000); f.push(`[${k}:a]aresample=48000,aformat=channel_layouts=stereo,adelay=${ms}|${ms},volume=1.6[v${k}]`); mix.push(`[v${k}]`); k++; }
+      if (hasMusic) { args.push('-stream_loop', '-1', '-i', music); f.push(`[${k}:a]volume=${vos.length ? Math.min(musicVolume, 0.3) : musicVolume},atrim=0:${D},afade=t=out:st=${fadeStart}:d=1.5[m]`); mix.push('[m]'); k++; }
+      for (const v of vos) { args.push('-i', v.file); const ms = Math.round((v.start || 0) * 1000); f.push(`[${k}:a]aresample=48000,aformat=channel_layouts=stereo,adelay=${ms}|${ms},volume=${voiceVolume}[v${k}]`); mix.push(`[v${k}]`); k++; }
       f.push(mix.join('') + `amix=inputs=${mix.length}:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.95[a]`);
       await run(args.concat(['-filter_complex', f.join(';'), '-map', '0:v', '-map', '[a]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', out]));
     } else fs.copyFileSync(joined, out);

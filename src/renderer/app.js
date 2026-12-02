@@ -413,7 +413,13 @@
         '<details><summary class="small muted" style="cursor:pointer">Voir les phrases, refaire ou importer une voix une par une</summary><div class="row" style="margin:8px 0"><button class="btn sm" data-act="voAll">🎙️ Générer toutes les voix maintenant</button></div><div class="col" style="gap:8px">' + clips.map((c, i) => { const m = (S.media && S.media.clips[i]) || {}; const dur = (e.voDur || {})[i];
           return '<div class="vo-row"><span class="n">' + (i * P.CLIP_SEC) + 's</span><span class="small">' + (c.vo ? '« ' + esc(c.vo) + ' »' : '<span class="muted">Pas de phrase (storyboard)</span>') + (dur ? ' <span class="pill ' + (dur > 5.8 ? 'bad' : 'ok') + '">' + dur + ' s</span>' : '') + '</span><span class="row">' + (m.vo ? '<span class="pill ok">✓</span>' : '') + '<button class="btn sm" data-vo="' + i + '">' + (S.busy['vo' + i] ? '<span class="spin"></span>' : '▶ ' + (m.vo ? 'Refaire' : 'Générer')) + '</button><button class="btn sm ghost" data-impvo="' + i + '" title="Importer un fichier audio (ElevenLabs…)">📥 Importer</button></span></div>'; }).join('') + '</div><p class="tiny muted">Voix faite sur ElevenLabs ? Télécharge un fichier par phrase et importe-le sur la bonne ligne : il est calé tout seul au montage.</p></details></div>';
     }
-    if (last) h += '<div class="glass pad" style="margin-top:18px"><div class="player"><video src="' + src(last) + '" controls></video><div class="col"><div class="kicker">Résultat</div><h2>' + esc(last.split(/[\\/]/).pop()) + '</h2><p class="muted">Rangée dans le dossier « montage » de l\'épisode, donc aussi dans le Drive.</p><div class="row"><button class="btn" data-showfile="' + esc(last) + '">📂 Ouvrir le dossier</button></div></div></div></div>';
+    const cand = S.media && S.media.montageCand; S.mix = S.mix || { music: 0.35, voice: 1.6, clips: 0.55 };
+    if (cand) h += '<div class="glass pad col" style="margin-top:18px;border-color:rgba(243,192,79,.6)"><div class="row" style="justify-content:space-between"><h3>🎞️ Montage à valider</h3><span class="pill warn">pas encore dans le Drive</span></div><div class="player"><video src="' + src(cand) + '" controls></video><div class="col"><p class="muted small">Regarde-le en entier. S\'il te plaît : <b>Valider</b> le range dans le dossier partagé (Drive). Sinon <b>Refaire</b> avec ce que tu veux changer. Un montage refusé n\'arrive jamais dans le Drive.</p>' +
+      '<button class="btn gold big" data-act="mtgKeep">✅ Valider · ranger dans le Drive</button>' +
+      '<input type="text" class="imgfix" id="mtgFix" placeholder="Que changer ? (ex. voix plus forte, musique plus basse…)" value="' + esc(S.mtgFix || '') + '">' +
+      '<div class="row"><label class="f" style="width:150px">Voix : ' + S.mix.voice.toFixed(1) + '×<input type="range" id="mixVoice" min="0.8" max="2.4" step="0.1" value="' + S.mix.voice + '"></label><label class="f" style="width:150px">Son des clips : ' + Math.round(S.mix.clips * 100) + ' %<input type="range" id="mixClips" min="0" max="1" step="0.05" value="' + S.mix.clips + '"></label>' + (S.music ? '<label class="f" style="width:150px">Musique : ' + Math.round(S.mix.music * 100) + ' %<input type="range" id="mixMusic" min="0.05" max="0.8" step="0.05" value="' + S.mix.music + '"></label>' : '') + '</div>' +
+      '<div class="row"><button class="btn" data-act="mtgRedo" data-m="local"' + (S.busy.mtg ? ' disabled' : '') + '>↻ Refaire sur le PC (réglages ci-dessus)</button><button class="btn" data-act="mtgRedo" data-m="gpt"' + (S.busy.mtg ? ' disabled' : '') + '>↻ Refaire avec ChatGPT (avec ma consigne)</button></div></div></div></div>';
+    if (last) h += '<div class="glass pad" style="margin-top:18px;border-color:rgba(98,214,122,.6)"><div class="row" style="justify-content:space-between"><span class="pill ok">✓ Validé · dans le dossier partagé (Drive)</span></div><div class="player"><video src="' + src(last) + '" controls></video><div class="col"><div class="kicker">Résultat</div><h2>' + esc(last.split(/[\\/]/).pop()) + '</h2><p class="muted">Rangé dans le dossier « montage » de l\'épisode, donc aussi dans ton Drive partagé.</p><div class="row"><button class="btn" data-showfile="' + esc(last) + '">📂 Ouvrir le dossier</button></div></div></div></div>';
     return h;
   }
 
@@ -594,6 +600,18 @@
         case 'openGrok': S.dockOpen = true; S.ai = 'grok'; return dockSync();
         case 'music': { const f = await bc.pickMusic(); if (f) { S.music = f; soft(); } return; }
         case 'noMusic': S.music = null; return soft();
+        case 'mtgKeep': { await bc.keepMontage(e.id, S.media.montageCand); await loadMedia(); toast('Montage validé ✓ rangé dans le Drive'); return soft(); }
+        case 'mtgRedo': {
+          const fix = ($('#mtgFix') ? $('#mtgFix').value : S.mtgFix || '').trim(); S.mtgFix = fix;
+          const gptM = d.m === 'gpt'; S.busy.mtg = true; S.montageStep = 'Démarrage…'; soft();
+          try {
+            const o = { music: S.music, fix, voiceVolume: S.mix.voice, clipVolume: S.mix.clips, musicVolume: S.mix.music };
+            if (!gptM && e.voiceOver) await autoVoices();
+            const r = gptM ? await bc.gptMontage(wvId('chatgpt'), e.id, o) : await bc.runMontage(e.id, o);
+            toast('Nouveau montage prêt ✓');
+          } catch (x) { err(x); }
+          S.busy.mtg = false; await loadMedia(); return soft();
+        }
         case 'montageLocal': case 'montageGpt': {
           S.busy.mtg = true; S.montageStep = 'Démarrage…'; soft();
           try {
@@ -717,7 +735,7 @@
       try {
         if (ep().voiceOver) { autoSet('montage', 'Création des voix…'); await autoVoices(); }
         autoSet('montage', 'Assemblage de la vidéo…');
-        await bc.runMontage(e.id, { music: S.music });
+        const mr = await bc.runMontage(e.id, { music: S.music }); await loadMedia(); if (S.media && S.media.montageCand) await bc.keepMontage(e.id, S.media.montageCand);
       } finally { S.busy.mtg = false; }
       A.done.montage = true; A.running = false; A.stage = 'fini'; A.text = 'Ta vidéo est prête ✓';
       await loadMedia(); render(); renderAuto(); toast('🎉 Vidéo prête !');
@@ -857,7 +875,7 @@
 
   // saisie : enregistrement automatique
   document.addEventListener('input', (ev) => {
-    const t = ev.target; if (t.id === 'refineTxt') { S.refine = t.value; return; } if (t.dataset && t.dataset.vidfix != null) { (S.vidFix = S.vidFix || {})[t.dataset.vidfix] = t.value; return; } if (t.dataset && t.dataset.imgfix != null) { (S.imgFix = S.imgFix || {})[t.dataset.imgfix] = t.value; return; } const e = ep(); if (!e) return;
+    const t = ev.target; if (t.id === 'refineTxt') { S.refine = t.value; return; } if (t.id === 'mtgFix') { S.mtgFix = t.value; return; } if (t.id === 'mixVoice') { S.mix.voice = Number(t.value); return; } if (t.id === 'mixClips') { S.mix.clips = Number(t.value); return; } if (t.id === 'mixMusic') { S.mix.music = Number(t.value); return; } if (t.dataset && t.dataset.vidfix != null) { (S.vidFix = S.vidFix || {})[t.dataset.vidfix] = t.value; return; } if (t.dataset && t.dataset.imgfix != null) { (S.imgFix = S.imgFix || {})[t.dataset.imgfix] = t.value; return; } const e = ep(); if (!e) return;
     if (t.id === 'epTitle') patch({ title: t.value });
     else if (t.id === 'epNotes') patch({ notes: t.value });
     else if (t.id === 'epIng') patch({ ingredients: t.value });

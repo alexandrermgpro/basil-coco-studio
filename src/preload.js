@@ -11,7 +11,7 @@ contextBridge.exposeInMainWorld('bc', {
   gptPause: call('gpt:pause'), gptResume: call('gpt:resume'), gptStop: call('gpt:stop'), gptCancel: call('gpt:cancel'),
   dictate: call('dictate'), aiLogin: call('ai:login'), gptLastText: call('gpt:lastText'), gptUrl: call('gpt:url'), onAiLogin: on('ai:login-closed'),
   grokTarget: call('grok:target'), importClip: call('clip:import'), removeClip: call('clip:remove'),
-  pickMusic: call('montage:music'), runMontage: call('montage:run'), gptMontage: call('montage:chatgpt'),
+  pickMusic: call('montage:music'), keepMontage: call('montage:keep'), discardMontage: call('montage:discard'), runMontage: call('montage:run'), gptMontage: call('montage:chatgpt'),
   saveVo: call('vo:save'), importVo: call('vo:import'), studio: call('studio:get'), setStudio: call('studio:set'),
   lib: call('lib:list'), libAdd: call('lib:add'), libRemove: call('lib:remove'),
   installUpdate: () => ipcRenderer.invoke('update:install'), updateState: () => ipcRenderer.invoke('update:state'), checkUpdate: () => ipcRenderer.invoke('update:check'),

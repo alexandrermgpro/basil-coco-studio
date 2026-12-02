@@ -390,6 +390,7 @@
       '3. Coupes franches entre les clips (pas de fondu), son des clips conservé.',
       (opts.voices && opts.voices.length) ? '4 bis. VOIX OFF : après les clips' + (opts.music ? ' et la musique' : '') + ', les fichiers audio joints suivants sont la voix off, un par clip, dans l\'ordre : ' + opts.voices.map(i => 'clip ' + (i + 1) + ' → démarre à ' + (i * CLIP_SEC + 0.25).toFixed(2) + ' s').join(', ') + '. Place chaque voix à son instant, à plein volume, et baisse le son des clips à environ 55 %' + (opts.music ? ' et la musique à environ 18 %' : '') + ' pour que la voix soit bien claire.' : '',
       opts.music ? '4. Le fichier audio joint est la musique : mixe-la sous le son des clips à environ 35 % du volume, avec un fondu de sortie de 1,5 s à la fin.' : '4. Pas de musique.',
+      opts.fix ? '4 ter. CORRECTIONS DEMANDÉES (c\'est un nouveau montage, le précédent ne convenait pas) : ' + opts.fix : '',
       '5. Donne-moi le fichier final en 1080×1920 en LIEN DE TÉLÉCHARGEMENT (nom : ' + String(ep.title || 'montage').replace(/[^\w\- ]/g, '') + '.mp4), avec sa durée.'
     ].join('\n');
   }
