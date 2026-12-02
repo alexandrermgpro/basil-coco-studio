@@ -432,7 +432,7 @@
     const running = S.busy.pub; const cvWait = !!(S.busy.pub && !cShow); const covRun = cvWait || S.gpt && S.gpt.running && (S.gpt.queue || []).some(q => q.state !== 'faite' && q.state !== 'annulée' && String(q.id).indexOf('img-' + e.id + '-99-') === 0);
     const field = (id, label, val, rows) => '<div class="col" style="gap:6px"><div class="row" style="justify-content:space-between"><b class="small">' + label + '</b><button class="btn sm ghost" data-cppub="' + id + '">Copier</button></div><textarea class="pubf" id="' + id + '" rows="' + rows + '">' + esc(val || '') + '</textarea></div>';
     let h = '<div class="glass pad col" style="margin-top:18px"><div class="row" style="justify-content:space-between"><div><h3>📣 Publication</h3><p class="small muted">Titre, description avec hashtags et couverture, prêts à copier-coller sur TikTok, Instagram et Facebook. Tout reste modifiable.</p></div>' +
-      '<button class="btn gold" data-act="pubMake"' + (running ? ' disabled' : '') + '>' + (running ? '<span class="spin"></span> ChatGPT écrit…' : pub.title ? '↻ Réécrire' : '✨ Créer titre, description et couverture') + '</button></div>';
+      '<button class="btn gold" data-act="pubMake"' + (running ? ' disabled' : '') + '>' + (running ? '<span class="spin"></span> ChatGPT écrit…' : pub.title ? '↻ Réécrire titre + description' : '✨ Créer titre, description et couverture') + '</button></div>';
     if (pub.title || pub.description) {
       h += '<div class="pubgrid"><div class="col" style="gap:12px">' + field('pubTitle', '🏷️ Titre', pub.title, 2) + field('pubDesc', '📝 Description + hashtags', pub.description, 9) +
         '<button class="btn" data-cppub="all">📋 Tout copier (titre + description)</button></div>';
@@ -450,9 +450,9 @@
     S.busy.pub = true; if (S.view === 'montage') soft();
     try {
       if (force || !(e.pub && e.pub.title)) { const txt = await ask(P.publishPrompt(e), 'Publication', 'publish', 1); const r = P.parsePublish(txt); if (!r.title) throw new Error('Pas de titre dans la réponse de ChatGPT'); patch({ pub: r }, true); }
-      let cv = (S.media && S.media.cover) || { candidates: [] };
-      if (force && (cv.kept || (cv.candidates || []).length)) { for (const f of (cv.candidates || []).concat(cv.kept ? [cv.kept] : [])) { try { await bc.discard(f); } catch (_) {} } await loadMedia(); cv = { candidates: [] }; }
-      if (!cv.kept && !(cv.candidates || []).length) await genCover(!!force);
+      // La couverture est indépendante : on ne la crée que s'il n'y en a aucune (au montage). « Réécrire » ne touche pas à une couverture existante.
+      const cv = (S.media && S.media.cover) || { candidates: [] };
+      if (!cv.kept && !(cv.candidates || []).length) await genCover(false);
     } catch (x) { err(x); }
     S.busy.pub = false; if (S.view === 'montage') soft();
   }
