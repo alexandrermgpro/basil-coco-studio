@@ -118,7 +118,7 @@ class GrokAutomation {
         return { src: v ? (v.currentSrc || v.src) : '', gen, bad: !v && !gen && bad, pct };`);
       if (s.src && !s.gen) return s.src;
       if (s.bad) throw new Error('Grok a refusé ou échoué cette vidéo (modération ou erreur)');
-      if (s.pct) this._emit({ step: 'Grok génère la vidéo… ' + s.pct + ' %' });
+      if (s.pct) this._emit({ step: 'Grok génère la vidéo… ' + s.pct + ' %', pct: Number(s.pct) });
       await sleep(1500);
     }
     throw new Error('Grok met trop de temps (plus de 8 min)');
@@ -132,7 +132,7 @@ class GrokAutomation {
     const report = { ok: 0, failed: [] };
     try {
       for (let k = 0; k < this._queue.length && !this.state.stopped; k++) {
-        const c = this._queue[k]; c.state = 'en cours'; this._emit({ step: c.label + ' · ouverture de Grok', done: k });
+        const c = this._queue[k]; c.state = 'en cours'; this._emit({ step: c.label + ' · ouverture de Grok', done: k, pct: 0 });
         let lastErr = null;
         for (let attempt = 0; attempt < 2 && !this.state.stopped; attempt++) {
           try {

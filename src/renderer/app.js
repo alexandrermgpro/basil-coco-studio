@@ -298,11 +298,40 @@
       }).join('') + '</div></div>';
   }
 
+  // Barre de progression + temps restant (approximatif)
+  function etaBar(key, done, total, partial, perItemSec) {
+    S.eta = S.eta || {}; const t = S.eta[key] = S.eta[key] || { t0: Date.now(), d0: done };
+    const frac = total ? Math.min(1, (done + (partial || 0)) / total) : 0;
+    const elapsed = (Date.now() - t.t0) / 1000; const made = (done - t.d0) + (partial || 0);
+    const per = made >= 0.4 ? elapsed / made : perItemSec; const left = Math.max(0, (total - done - (partial || 0)) * per);
+    const txt = left < 45 ? 'moins d\'1 min' : '~' + Math.round(left / 60) + ' min';
+    return '<div style="flex-basis:100%"><div style="height:8px;border-radius:8px;background:rgba(255,255,255,.08);overflow:hidden"><i style="display:block;height:100%;width:' + Math.round(frac * 100) + '%;background:linear-gradient(90deg,var(--basil),var(--gold));transition:width .6s"></i></div><div class="small muted" style="margin-top:5px;font-weight:700">' + Math.round(frac * 100) + ' % · temps restant ' + txt + '</div></div>';
+  }
+  // Mise à jour « sur place » : seules les tuiles qui changent sont remplacées (le reste ne bouge pas, les vidéos en lecture continuent)
+  function live() {
+    const vw = $('.view'); if (!vw || (S.view !== 'images' && S.view !== 'videos')) return;
+    const tmp = document.createElement('div'); tmp.innerHTML = S.view === 'images' ? vImages() : vVideos();
+    const A = [...vw.children], B = [...tmp.children];
+    if (A.length !== B.length) { return soft(); }
+    const noAnim = (el) => { el.style.animation = 'none'; el.querySelectorAll('.station').forEach(x => x.style.animation = 'none'); return el; };
+    for (let k = 0; k < A.length; k++) {
+      const a = A[k], b = B[k];
+      if (a.classList.contains('stations') && b.classList.contains('stations')) {
+        if (a.children.length !== b.children.length) { a.replaceWith(noAnim(b)); continue; }
+        [...b.children].forEach((nb, j) => {
+          const na = a.children[j];
+          if (na.dataset.sig !== nb.dataset.sig) { nb.style.animation = 'none'; na.replaceWith(nb); }
+          else { const t1 = na.querySelector('.stepTxt'), t2 = nb.querySelector('.stepTxt'); if (t1 && t2 && t1.textContent !== t2.textContent) t1.textContent = t2.textContent; }
+        });
+      } else if (a.outerHTML !== b.outerHTML && !a.contains(document.activeElement)) { a.replaceWith(noAnim(b)); }
+    }
+  }
+
   function imgStatus() {
-    const g = S.gpt; if (!g || !g.running) return '';
+    const g = S.gpt; if (!g || !g.running) { if (S.eta) delete S.eta.img; return ''; }
     const items = g.queue || []; const done = items.filter(q => q.state === 'faite').length;
     return '<div class="glass pad" style="margin-bottom:18px;display:flex;gap:14px;align-items:center;flex-wrap:wrap"><div class="live" style="flex:1;min-width:200px"><span class="dot"></span>ChatGPT travaille <span class="muted small" style="font-weight:700">· ' + done + '/' + items.length + ' · ' + esc(g.step || '') + '</span></div>' +
-      (g.paused ? '<button class="btn sm" data-act="gptResume">▶ Reprendre</button>' : '<button class="btn sm" data-act="gptPause">⏸ Pause</button>') + '<button class="btn sm red" data-act="gptStop">■ Stopper</button><button class="btn sm ghost" data-act="toggleDock">' + (S.dockOpen ? 'Masquer la page' : '👁 Voir la page ChatGPT') + '</button></div>';
+      (g.paused ? '<button class="btn sm" data-act="gptResume">▶ Reprendre</button>' : '<button class="btn sm" data-act="gptPause">⏸ Pause</button>') + '<button class="btn sm red" data-act="gptStop">■ Stopper</button><button class="btn sm ghost" data-act="toggleDock">' + (S.dockOpen ? 'Masquer la page' : '👁 Voir la page ChatGPT') + '</button>' + etaBar('img', done, items.length, 0, 70) + '</div>';
   }
   function vImages() {
     const e = ep(); const clips = e.clips || [];
@@ -319,7 +348,7 @@
     h += imgStatus();
     h += '<div class="stations big">' + clips.map((c, i) => {
       const m = M(i); const last = m.candidates[m.candidates.length - 1]; const show = m.kept || last; const running = busyIdx(i);
-      return '<div class="station glass tilt" style="animation-delay:' + (i * 70) + 'ms"><div class="top"><span class="pill' + (i === 0 ? ' drama' : '') + '">' + (i === 0 ? 'HOOK' : i + 1) + '</span><b>' + esc(c.title || 'Scène ' + (i + 1)) + '</b></div>' +
+      return '<div class="station glass ' + (running ? 'is-run' : m.kept ? 'is-kept' : last ? 'is-pend' : '') + '" data-sig="' + esc([m.kept, last, running].join('|')) + '" style="animation-delay:' + (i * 70) + 'ms"><div class="top"><span class="pill' + (i === 0 ? ' drama' : '') + '">' + (i === 0 ? 'HOOK' : i + 1) + '</span><b>' + esc(c.title || 'Scène ' + (i + 1)) + '</b></div>' +
         '<div class="frame' + (m.kept ? ' kept' : '') + (running ? ' loading' : '') + '" ' + (show && !running ? 'data-zoom="' + esc(show) + '"' : '') + '>' +
           (running ? '<span>ChatGPT dessine…</span><button class="btn sm" data-grab="' + i + '" style="position:absolute;bottom:12px;left:50%;transform:translateX(-50%);z-index:3" title="L\'image est prête dans ChatGPT mais pas ici ? Clique.">📥 Récupérer l\'image</button>' : m.kept ? '<img src="' + src(m.kept) + '" alt=""><span class="badge pill ok">✓ gardée</span>' : last ? '<img src="' + src(last) + '" alt=""><span class="badge pill warn">à valider</span>' : '<span>Pas encore d\'image</span>') + '</div>' +
         (running ? '' : (last && !m.kept ? '<button class="btn gold" data-keep="' + i + '" data-f="' + esc(last) + '">✓ Garder</button>' : '') +
@@ -334,9 +363,9 @@
 
   // ------------------------------------------------------------------ Vidéos (Grok Imagine)
   function vidStatus() {
-    const g = S.vid; if (!g || !g.running) return '';
+    const g = S.vid; if (!g || !g.running) { if (S.eta) delete S.eta.vid; return ''; }
     return '<div class="glass pad" style="margin-bottom:18px;display:flex;gap:14px;align-items:center;flex-wrap:wrap"><div class="live" style="flex:1;min-width:200px"><span class="dot"></span>Grok travaille <span class="muted small" style="font-weight:700">· ' + (g.done || 0) + '/' + (g.total || 0) + ' · ' + esc(g.step || '') + '</span></div>' +
-      '<button class="btn sm red" data-act="stopVids">■ Stopper</button><button class="btn sm ghost" data-act="toggleDockGrok">' + (S.dockOpen && S.ai === 'grok' ? 'Masquer la page' : '👁 Voir la page Grok') + '</button></div>';
+      '<button class="btn sm red" data-act="stopVids">■ Stopper</button><button class="btn sm ghost" data-act="toggleDockGrok">' + (S.dockOpen && S.ai === 'grok' ? 'Masquer la page' : '👁 Voir la page Grok') + '</button>' + etaBar('vid', g.done || 0, g.total || 0, (g.pct || 0) / 100, 110) + '</div>';
   }
   function vVideos() {
     const e = ep(); const clips = e.clips || [];
@@ -352,9 +381,9 @@
     h += vidStatus();
     h += '<div class="stations big">' + clips.map((c, i) => {
       const m = M(i); const show = m.clip || lastC(i); const run = busy(i);
-      return '<div class="station glass tilt" style="animation-delay:' + (i * 70) + 'ms"><div class="top"><span class="pill' + (i === 0 ? ' drama' : '') + '">' + (i === 0 ? 'HOOK' : i + 1) + '</span><b>' + esc(c.title || 'Clip ' + (i + 1)) + '</b><span class="pill">' + P.tc(i) + '</span></div>' +
+      return '<div class="station glass ' + (run ? 'is-run' : m.clip ? 'is-kept' : lastC(i) ? 'is-pend' : '') + '" data-sig="' + esc([m.clip, lastC(i), run, m.kept].join('|')) + '" style="animation-delay:' + (i * 70) + 'ms"><div class="top"><span class="pill' + (i === 0 ? ' drama' : '') + '">' + (i === 0 ? 'HOOK' : i + 1) + '</span><b>' + esc(c.title || 'Clip ' + (i + 1)) + '</b><span class="pill">' + P.tc(i) + '</span></div>' +
         '<div class="frame' + (m.clip ? ' kept' : '') + (run ? ' loading' : '') + '">' +
-          (run ? (m.kept ? '<img src="' + src(m.kept) + '" alt="" style="opacity:.35">' : '') + '<span style="position:absolute;inset:auto 10px 14px;z-index:2;font-weight:700">⏳ Grok génère…<br><span class="small muted">' + esc(((S.vid && S.vid.queue || []).find(q => q.i === i && q.state === 'en cours') ? (S.vid.step || '') : 'en attente dans la file')) + '</span></span>' : show ? '<video src="' + src(show) + '" controls loop playsinline preload="metadata" style="width:100%;height:100%;object-fit:cover"></video><span class="badge pill ' + (m.clip ? 'ok' : 'warn') + '" style="pointer-events:none">' + (m.clip ? '✓ gardée' : 'à valider') + '</span>' : (m.kept ? '<img src="' + src(m.kept) + '" alt="" style="opacity:.55"><span class="badge pill">image de départ</span>' : '<span>Image à générer d\'abord</span>')) + '</div>' +
+          (run ? (m.kept ? '<img src="' + src(m.kept) + '" alt="" style="opacity:.35">' : '') + '<span style="position:absolute;inset:auto 10px 14px;z-index:2;font-weight:700">⏳ Grok génère…<br><span class="small muted stepTxt">' + esc(((S.vid && S.vid.queue || []).find(q => q.i === i && q.state === 'en cours') ? (S.vid.step || '') : 'en attente dans la file')) + '</span></span>' : show ? '<video src="' + src(show) + '" controls loop playsinline preload="metadata" style="width:100%;height:100%;object-fit:cover"></video><span class="badge pill ' + (m.clip ? 'ok' : 'warn') + '" style="pointer-events:none">' + (m.clip ? '✓ gardée' : 'à valider') + '</span>' : (m.kept ? '<img src="' + src(m.kept) + '" alt="" style="opacity:.55"><span class="badge pill">image de départ</span>' : '<span>Image à générer d\'abord</span>')) + '</div>' +
         (run ? '' : (lastC(i) && !m.clip ? '<button class="btn gold" data-vkeep="' + i + '" data-f="' + esc(lastC(i)) + '">✓ Garder</button>' : '') +
           '<input type="text" class="imgfix" data-vidfix="' + i + '" placeholder="Que changer ? (facultatif)" value="' + esc((S.vidFix || {})[i] || '') + '">' +
           '<div class="row"><button class="btn sm" data-vregen="' + i + '"' + (m.kept ? '' : ' disabled') + '>↻ ' + (show ? 'Régénérer' : 'Générer') + '</button><button class="btn sm ghost" data-impclip="' + i + '">Importer</button><button class="btn sm ghost" data-cpgrok="' + i + '">Copier le prompt</button></div>') + '</div>';
@@ -802,14 +831,14 @@
 
   // ------------------------------------------------------------------ événements de l'appli
   let mediaT;
-  const refreshMedia = () => { clearTimeout(mediaT); mediaT = setTimeout(async () => { await loadMedia(); if (['images', 'videos', 'montage', 'storyboard'].includes(S.view)) soft(); else renderNav(); }, 300); };
+  const refreshMedia = () => { clearTimeout(mediaT); mediaT = setTimeout(async () => { await loadMedia(); if (S.view === 'images' || S.view === 'videos') live(); else if (['montage', 'storyboard'].includes(S.view)) soft(); else renderNav(); renderNav(); }, 300); };
   bc.onGpt((st) => {
     S.gpt = st; const orb = $('#aiOrb'); if (orb) orb.outerHTML = aiOrbHtml();
-    if (S.view === 'images') { const box = $('.tiles'); if (box || st.queue) soft(); }
+    if (S.view === 'images') live();
   });
   bc.onGptDone((r) => { if (r && r.failed && r.failed.length) toast('⚠️ ' + r.failed.length + ' demande(s) sans résultat : ' + r.failed[0].error); refreshMedia(); });
   bc.onImage(() => refreshMedia());
-  if (bc.onVideoProgress) bc.onVideoProgress((st) => { const was = S.vid && S.vid.running; S.vid = st; if (S.view === 'videos' && (st.running || was)) soft(); });
+  if (bc.onVideoProgress) bc.onVideoProgress((st) => { const was = S.vid && S.vid.running; S.vid = st; if (S.view === 'videos' && (st.running || was)) live(); });
   if (bc.onVideoNew) bc.onVideoNew(() => refreshMedia());
   if (bc.onVideoDone) bc.onVideoDone((r) => { if (r && r.failed && r.failed.length) toast('⚠️ ' + r.failed.length + ' vidéo(s) sans résultat : ' + r.failed[0].error); else if (r && r.error) toast('⚠️ ' + r.error); refreshMedia(); });
   bc.onGrokDownload((r) => { if (r.ok) { toast('Clip ' + (r.i + 1) + ' rangé ✓'); refreshMedia(); } else toast('⚠️ ' + r.error); });

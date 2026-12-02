@@ -345,3 +345,10 @@ input[type=range]{accent-color:var(--gold);width:100%}
 .stations.big{grid-template-columns:repeat(auto-fill,minmax(250px,1fr))}
 .stations.big .station .btn.gold{width:100%;justify-content:center}
 .imgfix{font-size:13px}
+
+.station{transition:border-color .3s,box-shadow .3s}
+.station.is-kept{border-color:rgba(98,214,122,.75)!important;box-shadow:0 0 0 2px rgba(98,214,122,.18)}
+.station.is-run{border-color:rgba(243,192,79,.85)!important;box-shadow:0 0 0 2px rgba(243,192,79,.18)}
+.station.is-pend{border-color:rgba(243,192,79,.35)!important}
+.stations.big .station .frame.loading{position:relative;background-image:linear-gradient(110deg,rgba(255,255,255,.03) 30%,rgba(243,192,79,.10) 50%,rgba(255,255,255,.03) 70%);background-size:200% 100%;animation:shimmer 1.6s linear infinite}
+@keyframes shimmer{to{background-position:-200% 0}}
