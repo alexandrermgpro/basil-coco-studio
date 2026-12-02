@@ -66,6 +66,8 @@ function createWindow() {
     wc.on('did-create-window', (w) => { try { w.webContents.setUserAgent(app.userAgentFallback); googleFriendly(w.webContents); } catch (_) {} });
     wc.setWindowOpenHandler(({ url }) => {
       if (/^https:\/\/(accounts\.google\.com|appleid\.apple\.com|login\.microsoftonline\.com|auth\.openai\.com|auth0\.openai\.com|chatgpt\.com|([a-z0-9-]+\.)?x\.ai|([a-z0-9-]+\.)?grok\.com|(www\.)?x\.com|twitter\.com)/.test(url)) {
+        // Les fenêtres surgissantes d'un panneau s'affichent parfois en noir : on ouvre la connexion dans le panneau lui-même
+        if (/^https:\/\/accounts\.google\.com|appleid\.apple\.com|login\.microsoftonline\.com/.test(url)) { setTimeout(() => { try { wc.loadURL(url); } catch (_) {} }, 0); return { action: 'deny' }; }
         return { action: 'allow', overrideBrowserWindowOptions: { width: 520, height: 720, autoHideMenuBar: true } };
       }
       if (/^https?:/.test(url)) wc.loadURL(url);
