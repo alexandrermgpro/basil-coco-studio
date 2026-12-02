@@ -197,7 +197,7 @@ function startGpt(wcId, queue, { startNewChat = true } = {}) {
   try { wc.setBackgroundThrottling(false); } catch (_) {}
   gpt = new GptAutomation({
     driver: driverFor(wc, PROVIDERS.chatgpt.referer), provider: 'chatgpt',
-    timing: { pauseMin: settings.pauseMin * 1000, pauseMax: Math.max(settings.pauseMax, settings.pauseMin) * 1000, idleMs: 240000 },
+    timing: { pauseMin: 1500, pauseMax: 3000, idleMs: 120000, stableMs: 3000 },
     onProgress: (st) => send('gpt:progress', st),
     saveImage: async (slot, img) => {
       const ep = store.find(slot.epId); if (!ep) return;
@@ -284,6 +284,35 @@ function registerIpc() {
 
   // Images
   handle('img:generate', (wcId, epId, indexes, again, fix) => { const ep = store.find(epId); if (!ep) throw new Error('Épisode introuvable'); return startGpt(wcId, imageQueue(ep, indexes, { again, fix: String(fix || '').slice(0, 400) }), { startNewChat: !(gpt && gpt.state.running) }); });
+  // Secours : prend la dernière image affichée dans ChatGPT et la met en prévisualisation de la scène
+  handle('img:grab', async (wcId, epId, i) => {
+    const wc = gptWc(wcId); const ep = store.find(epId); if (!ep) throw new Error('Épisode introuvable');
+    const list = await wc.executeJavaScript(`(() => {
+      const root = document.querySelector('main') || document.body;
+      return [...root.querySelectorAll('img')].filter(i => {
+        const w = Math.max(i.naturalWidth || 0, i.getBoundingClientRect().width || 0);
+        if (w < 200 || !i.complete || !i.naturalWidth) return false;
+        if (i.closest('form, nav, header, [data-message-author-role="user"], [data-message-role="user"]')) return false;
+        const bl = String(getComputedStyle(i).filter || '').match(/blur[(]([0-9.]+)/); if (bl && Number(bl[1]) > 0.5) return false;
+        return !/avatar|icon|logo|profil/i.test((i.alt || '') + (i.currentSrc || i.src));
+      }).map(i => i.currentSrc || i.src);
+    })()`);
+    if (!list || !list.length) throw new Error('Aucune image terminée dans la page ChatGPT');
+    const src = list[list.length - 1];
+    const drv = driverFor(wc, PROVIDERS.chatgpt.referer);
+    let img = null;
+    if (/^https?:/i.test(src)) img = await drv.fetchImage(src).catch(() => null);
+    if (!img) {
+      const data = await wc.executeJavaScript(`(async () => { const r = await fetch(${JSON.stringify(src)}, { credentials: 'include' }); const b = await r.blob(); return await new Promise(res => { const f = new FileReader(); f.onload = () => res({ type: b.type, url: f.result }); f.readAsDataURL(b); }); })()`);
+      const m = String(data && data.url || '').match(/^data:([^;]+);base64,(.+)$/); if (!m) throw new Error('Image non récupérée');
+      img = { mime: m[1], buffer: Buffer.from(m[2], 'base64') };
+    }
+    if (gpt && gpt._markSeen) gpt._markSeen(src);
+    // la commande de cette scène attendait encore : on passe directement à la suivante
+    if (gpt && gpt.state.running && gpt.skipCurrent) { const cur = (gpt._queue || [])[gpt.state.index]; if (cur && cur.id && cur.id.indexOf('img-' + epId + '-' + i + '-') === 0) gpt.skipCurrent(); }
+    const ext = img.mime.includes('png') ? '.png' : img.mime.includes('webp') ? '.webp' : '.jpg';
+    const f = store.addCandidate(ep, i, img.buffer, ext); send('images:new', { epId, i, file: f }); return f;
+  });
   handle('img:keep', (epId, i, file) => { const ep = store.find(epId); return store.keep(ep, i, file); });
   handle('img:discard', (file) => store.discard(file));
   handle('img:import', async (epId, i) => {

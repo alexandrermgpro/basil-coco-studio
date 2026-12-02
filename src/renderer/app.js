@@ -321,7 +321,7 @@
       const m = M(i); const last = m.candidates[m.candidates.length - 1]; const show = m.kept || last; const running = busyIdx(i);
       return '<div class="station glass tilt" style="animation-delay:' + (i * 70) + 'ms"><div class="top"><span class="pill' + (i === 0 ? ' drama' : '') + '">' + (i === 0 ? 'HOOK' : i + 1) + '</span><b>' + esc(c.title || 'Scène ' + (i + 1)) + '</b></div>' +
         '<div class="frame' + (m.kept ? ' kept' : '') + (running ? ' loading' : '') + '" ' + (show && !running ? 'data-zoom="' + esc(show) + '"' : '') + '>' +
-          (running ? '<span>ChatGPT dessine…</span>' : m.kept ? '<img src="' + src(m.kept) + '" alt=""><span class="badge pill ok">✓ gardée</span>' : last ? '<img src="' + src(last) + '" alt=""><span class="badge pill warn">à valider</span>' : '<span>Pas encore d\'image</span>') + '</div>' +
+          (running ? '<span>ChatGPT dessine…</span><button class="btn sm" data-grab="' + i + '" style="position:absolute;bottom:12px;left:50%;transform:translateX(-50%);z-index:3" title="L\'image est prête dans ChatGPT mais pas ici ? Clique.">📥 Récupérer l\'image</button>' : m.kept ? '<img src="' + src(m.kept) + '" alt=""><span class="badge pill ok">✓ gardée</span>' : last ? '<img src="' + src(last) + '" alt=""><span class="badge pill warn">à valider</span>' : '<span>Pas encore d\'image</span>') + '</div>' +
         (running ? '' : (last && !m.kept ? '<button class="btn gold" data-keep="' + i + '" data-f="' + esc(last) + '">✓ Garder</button>' : '') +
           '<input type="text" class="imgfix" data-imgfix="' + i + '" placeholder="Que changer ? (facultatif)" value="' + esc((S.imgFix || {})[i] || '') + '">' +
           '<div class="row"><button class="btn sm" data-regen="' + i + '">↻ ' + (show ? 'Régénérer' : 'Générer') + '</button><button class="btn sm ghost" data-imp="' + i + '">Importer</button><button class="btn sm ghost" data-cpimg="' + i + '">Copier le prompt</button></div>') + '</div>';
@@ -440,7 +440,7 @@
   }
 
   document.addEventListener('click', async (ev) => {
-    const t = ev.target.closest('[data-go],[data-open],[data-act],[data-sel],[data-kind],[data-drama],[data-tone],[data-int],[data-n],[data-delep],[data-idea],[data-hook],[data-rw],[data-refchar],[data-refdecor],[data-vo],[data-impvo],[data-voice],[data-pickhook],[data-quick],[data-keep],[data-del],[data-redo],[data-regen],[data-imp],[data-cpimg],[data-zoom],[data-target],[data-cpgrok],[data-impclip],[data-delclip],[data-showimg],[data-libadd],[data-librm],[data-cancel],[data-showfile],[data-ai]');
+    const t = ev.target.closest('[data-go],[data-open],[data-act],[data-sel],[data-kind],[data-drama],[data-tone],[data-int],[data-n],[data-delep],[data-idea],[data-hook],[data-rw],[data-refchar],[data-refdecor],[data-vo],[data-impvo],[data-voice],[data-pickhook],[data-quick],[data-keep],[data-grab],[data-del],[data-redo],[data-regen],[data-imp],[data-cpimg],[data-zoom],[data-target],[data-cpgrok],[data-impclip],[data-delclip],[data-showimg],[data-libadd],[data-librm],[data-cancel],[data-showfile],[data-ai]');
     if (!t || t.closest('.modal')) return;
     const d = t.dataset; const e = ep();
     try {
@@ -467,6 +467,7 @@
       if (d.del) { ev.stopPropagation(); await bc.discard(d.del); await loadMedia(); return soft(); }
       if (d.redo != null) { ev.stopPropagation(); await bc.discard(d.f); await loadMedia(); soft(); return genImgs([Number(d.redo)], true); }
       if (d.regen != null) return regenImg(Number(d.regen));
+      if (d.grab != null) { ev.stopPropagation(); const id = wvId('chatgpt'); if (!id) return toast('Ouvre ChatGPT dans le panneau'); try { await bc.grabImage(id, e.id, Number(d.grab)); await loadMedia(); toast('Image récupérée ✓'); return soft(); } catch (x) { return toast(x.message); } }
       if (d.imp != null) { await bc.importImage(e.id, Number(d.imp)); await loadMedia(); return soft(); }
       if (d.cpimg != null) return copy(P.imagePrompt(e, Number(d.cpimg), ['Basil', 'Coco', 'le décor']));
       if (d.zoom && !ev.target.closest('button')) return lightbox(d.zoom);

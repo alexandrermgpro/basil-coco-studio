@@ -73,7 +73,8 @@ const stateJs = (SEL) => `(() => {
     if (i.closest(${JSON.stringify(SEL.user.join(','))})) return false;
     if (/^(blob:|data:)/.test(src) && !/g[ée]n[ée]r/i.test(i.alt || '')) return false;
     // esquisse en cours (image floue qui se précise) : pas encore l'image finale
-    if (i.closest('[aria-busy="true"]') || /blur[(]/.test(getComputedStyle(i).filter || '')) return false;
+    const bl = String(getComputedStyle(i).filter || '').match(/blur[(]([0-9.]+)/); if (bl && Number(bl[1]) > 0.5) return false;
+    if (Number(getComputedStyle(i).opacity) < 0.2) return false;
     const key = src.split('?')[0]; if (seen.has(key)) return false; seen.add(key); return true;
   }).map(i => ({ src: i.currentSrc || i.src, done: i.complete && i.naturalWidth > 0 }));
   const body = (document.body ? document.body.innerText : '').slice(-3000);
@@ -136,6 +137,8 @@ class GptAutomation {
   }
   pause() { this._emit({ paused: true }); }
   resume() { this._emit({ paused: false }); }
+  /** La commande en cours est terminée à la main (image récupérée) : on passe tout de suite à la suivante. */
+  skipCurrent() { this._skip = true; }
   stop() { this._emit({ stopped: true, paused: false }); }
 
   async _waitWhilePaused() { while (this.state.paused && !this.state.stopped) await sleep(500); }
@@ -146,6 +149,7 @@ class GptAutomation {
     const end = this.now() + timeout;
     for (;;) {
       if (this.state.stopped) throw new Error('arrêté');
+      if (this._skip) throw new Error('image récupérée à la main');
       const s = await this._state();
       if (pred(s)) return s;
       if (this.now() > end) {
@@ -321,6 +325,7 @@ class GptAutomation {
     let lastSig = '', stableSince = this.now(), lastCount = -1;
     for (;;) {
       if (this.state.stopped) throw new Error('arrêté');
+      if (this._skip) throw new Error('image récupérée à la main');
       await this._waitWhilePaused();
       const s = this._fresh(await this._state(), before);
       if (s.limit && !s.generating) return { ...s, limit: true, waitMin: s.waitMin };
@@ -333,7 +338,7 @@ class GptAutomation {
       if (!s.generating && allDone) {
         if (expected && ready >= expected && still >= this.t.stableMs) return s;
         if (!expected && expectText && !(s.assistantCount > before.assistantCount && String(s.text || '').trim().length > 20)) { /* réponse écrite pas encore là */ }
-        else if (!expected && still >= this.t.stableMs) return s;
+        else if (!expected && still >= Math.max(this.t.stableMs, 6000)) return s;
         if (expected && still >= idleMs) return s; // ChatGPT a fini avec moins d'images que prévu
       }
       if (this.now() > end) { if (ready) return s; throw new Error('Génération trop longue (plus de 12 min)'); }
@@ -345,6 +350,16 @@ class GptAutomation {
 
   async _download(src) {
     this._markSeen(src);
+    // image encore vide/noire (esquisse pas finie) : on réessaie quelques secondes plus tard
+    for (let k = 0; k < 4; k++) {
+      const r = await this._download1(src).catch(e => { if (k === 3) throw e; return null; });
+      if (r && r.buffer.length > 25000) return r;
+      if (k === 3 && r) return r;
+      await sleep(3000);
+    }
+  }
+
+  async _download1(src) {
     // 1) par l'appli, avec ta session (marche aussi quand l'image vient d'un autre serveur)
     if (this.driver.fetchImage && /^https?:/i.test(src)) {
       try { const r = await this.driver.fetchImage(src); if (r && r.buffer && r.buffer.length > 1000) return r; } catch (_) {}
@@ -370,7 +385,7 @@ class GptAutomation {
       for (let i = 0; i < queue.length; i++) {
         if (this.state.stopped) break;
         await this._waitWhilePaused();
-        const c = queue[i];
+        const c = queue[i]; this._skip = false;
         if (c.cancelled) { this._emit({ index: i + 1 }); continue; }
         let attempt = 0;
         for (;;) {
