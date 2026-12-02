@@ -31,6 +31,8 @@ const send = (ch, payload) => { if (win && !win.isDestroyed()) win.webContents.s
 
 // Tests automatiques : dossier de réglages à part
 if (process.env.BC_USERDATA) app.setPath('userData', process.env.BC_USERDATA);
+// Mode compatibilité (écrans noirs ou blancs sur certains PC) : coupe l'accélération graphique, avant le démarrage
+try { if (JSON.parse(fs.readFileSync(settingsFile(), 'utf8')).compat) { app.disableHardwareAcceleration(); app.commandLine.appendSwitch('disable-gpu'); app.commandLine.appendSwitch('disable-gpu-compositing'); } } catch (_) {}
 // Une seule instance de l'appli
 if (!app.requestSingleInstanceLock()) app.quit();
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
@@ -272,6 +274,7 @@ function handle(ch, fn) { ipcMain.handle(ch, async (_e, ...a) => { try { return 
 function registerIpc() {
   handle('app:info', () => ({ version: app.getVersion(), root: settings.root, settings, chatUrl: process.env.BC_CHAT_URL || settings.chatUrl || 'https://chatgpt.com/', grokUrl: process.env.BC_GROK_URL || 'https://grok.com/imagine' }));
   handle('settings:set', (patch) => { Object.assign(settings, patch || {}); saveSettings(); if (patch && patch.root) store.setRoot(settings.root); return settings; });
+  handle('app:compat', (on) => { settings.compat = !!on; saveSettings(); setTimeout(() => { app.relaunch(); app.exit(0); }, 400); return true; });
   handle('settings:pickRoot', async () => {
     const r = await dialog.showOpenDialog(win, { title: 'Dossier partagé de Basil et Coco Studio', properties: ['openDirectory', 'createDirectory'], defaultPath: settings.root });
     if (r.canceled || !r.filePaths[0]) return null;

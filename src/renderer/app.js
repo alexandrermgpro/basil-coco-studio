@@ -474,6 +474,7 @@
       '<div class="glass pad col"><h3>📁 Dossier partagé</h3><p class="small muted">Tout est rangé ici : épisodes, images, clips, montages. Mets-le dans <b>Google Drive pour ordinateur</b> (mode « flux » pour ne presque rien garder sur le PC) et partage-le avec ton pote : vous travaillez sur les mêmes épisodes, chacun de son côté, même si l\'autre a fermé l\'appli.</p>' +
       '<div class="row"><code style="background:rgba(0,0,0,.3);padding:8px 12px;border-radius:10px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis">' + esc(S.info.root || '') + '</code><button class="btn" data-act="pickRoot">Changer</button><button class="btn ghost" data-act="openRoot">Ouvrir</button></div></div>' +
       '<div class="glass pad col"><h3>🤖 Rythme de ChatGPT</h3><p class="small muted">Pause entre deux demandes, pour rester naturel et éviter les limites.</p><div class="row"><label class="f" style="width:160px">Minimum (s)<input type="number" min="2" id="pMin" value="' + esc(st.pauseMin || 8) + '"></label><label class="f" style="width:160px">Maximum (s)<input type="number" min="2" id="pMax" value="' + esc(st.pauseMax || 20) + '"></label></div></div>' +
+      '<div class="glass pad col"><h3>🖥️ Mode compatibilité</h3><p class="small muted">À activer si une fenêtre reste <b>noire ou blanche</b> (connexion ChatGPT, Google…). L\'appli coupe l\'accélération graphique et redémarre. Un peu moins fluide, mais ça marche sur tous les PC.</p><div class="row"><span class="pill ' + (st.compat ? 'ok' : '') + '">' + (st.compat ? 'Activé' : 'Désactivé') + '</span><button class="btn sm" data-act="compat">' + (st.compat ? 'Désactiver et redémarrer' : 'Activer et redémarrer') + '</button></div></div>' +
       '<div class="glass pad col"><h3>✨ Mises à jour</h3><p class="small muted">L\'appli vérifie toute seule (au démarrage puis toutes les 30 min) et télécharge en arrière-plan. Quand c\'est prêt, un bouton apparaît en bas à gauche : un clic, l\'appli se ferme, se met à jour sans rien demander et se relance.</p><div class="row"><span class="pill">Version ' + esc(S.info.version || '') + '</span><button class="btn sm" data-act="checkUpdate">Vérifier maintenant</button></div></div></div>';
   }
 
@@ -664,6 +665,7 @@
           } catch (x) { err(x); }
           S.busy.mtg = false; await loadMedia(); return soft();
         }
+        case 'compat': { await bc.setCompat(!(S.info.settings || {}).compat); return; }
         case 'pickRoot': { const r = await bc.pickRoot(); if (r) { S.info = await bc.info(); await loadEps(); toast('Dossier changé ✓'); soft(); } return; }
         case 'openRoot': return bc.open(S.info.root);
         case 'installUpdate': toast('Mise à jour en cours, l\'appli va se relancer…'); return bc.installUpdate();
