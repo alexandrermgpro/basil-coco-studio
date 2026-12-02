@@ -56,7 +56,7 @@
   const VO_RULE = [
     'MODE VOIX OFF : une voix off en ANGLAIS raconte et explique, comme une amie qui parle à la caméra. Basil et Coco ne parlent pas : ils jouent la scène en mime.',
     '- Ton naturel et chaleureux, phrases courtes à l\'oral, contractions (it\'s, don\'t, here\'s), un brin d\'humour. Jamais de ton publicitaire.',
-    '- 8 à 14 mots maximum par clip (6 s), pour laisser respirer l\'image.',
+    '- 8 à 13 mots MAXIMUM par scène de 6 s (compte les mots avant de répondre) : la phrase doit tenir en 5 secondes, lue calmement. Si c\'est trop long, coupe.',
     '- Clip 1 : la voix pose le problème ou la promesse dès les premiers mots (« Your cookies keep spreading? Watch this. »).',
     '- Clips du milieu : la voix donne l\'astuce ou l\'étape clé, avec les quantités importantes.',
     '- Dernier clip : la réponse + une petite chute ou un appel (« Save this for later. »).'
@@ -131,7 +131,16 @@
   /** Isole la réponse : du DERNIER repère de format jusqu'à la fin (le texte peut venir de toute la page). */
   function cut(kind, text) {
     const t = clean(text); const marks = { proposals: /=== *PROPOSITION *1\b/gi, hooks: /=== *HOOK *1\b/gi, storyboard: /(TITRE *:|=== *SC[ÈE]NE *1\b)/gi, clip: /=== *SC[ÈE]NE *\d+/gi }[kind];
-    if (!marks) return t; let idx = -1, m; while ((m = marks.exec(t))) idx = m.index; return idx >= 0 ? t.slice(idx) : t;
+    let out = t;
+    if (marks) { let idx = -1, m; while ((m = marks.exec(t))) idx = m.index; if (idx >= 0) out = t.slice(idx); }
+    return stripUi(out);
+  }
+  // Retire tout ce qui appartient à l'interface de ChatGPT (bas de page, boutons) : seul le texte de la réponse compte
+  const UI_END = /\n\s*(ChatGPT peut (faire|commettre) des erreurs|ChatGPT can make mistakes|Demander à ChatGPT|Ask anything|Poser une question|Message ChatGPT|Envoyer un message à ChatGPT|Voulez-vous que je|Souhaites-tu que je|Do you want me to|Would you like me to|Tu veux que je)/i;
+  const UI_LINE = /^\s*(Copier( le code| la réponse)?|Copy( code)?|Partager|Share|Modifier|Edit|Réessayer|Retry|Lire à voix haute|Bonne réponse|Mauvaise réponse|Plus d'actions|Vous avez dit\s*:?|ChatGPT a dit\s*:?|ChatGPT said\s*:?|You said\s*:?|Sources|Réflexion.*|Thought for.*|json|text|plaintext)\s*$/i;
+  function stripUi(t) {
+    t = String(t || ''); const e = t.search(UI_END); if (e > 0) t = t.slice(0, e);
+    return t.split('\n').filter(l => !UI_LINE.test(l)).join('\n').replace(/\n{3,}/g, '\n\n').trim();
   }
   /** La réponse est-elle complète ? (pour savoir quand la récupérer) */
   function complete(kind, text, n) {
@@ -139,8 +148,9 @@
     try {
       if (kind === 'storyboard') { const r = parseStoryboard(text); if (r.clips.some(c => placeholder(c.title) || /^l'image de départ, en français/i.test(c.image))) return false; return r.clips.length >= (n || 1) && !!r.clips[r.clips.length - 1].grok && /audio/i.test(r.clips[r.clips.length - 1].grok); }
       if (kind === 'proposals') { const L = parseProposals(text); return L.length >= (n || 3) && L[L.length - 1].scenes.length >= 3 && !L.some(x => placeholder(x.title) || x.scenes.some(placeholder)); }
-      if (kind === 'hooks') { const L = parseHooks(text); return L.length >= 3 && !!L[2].grok; }
-      if (kind === 'clip') { const c = parseClip(text); return !!(c.image && c.grok); }
+      if (kind === 'hooks') { const L = parseHooks(text); return L.length >= 3 && !!L[2].grok && !L.some(x => /^…$/.test(x.image) || placeholder(x.title)); }
+      if (kind === 'vo') return Object.keys(parseShortVo(text)).length >= (n || 1);
+      if (kind === 'clip') { const c = parseClip(text); return !!(c.image && c.grok) && !/^l'image de départ, en français/i.test(c.image) && !/^0–2s: …/.test(c.grok); }
     } catch (_) {}
     return false;
   }
@@ -232,7 +242,7 @@
         ? '- BULLE : bulle de quantité SANS MOT, emoji + chiffres (ex. 🧈 120 g, 🥚 × 2, 🔥 180 °C ⏱️ 12 min), au moment exact où l\'ingrédient est ajouté, quand on présente les ingrédients, ou pour une cuisson ; sinon « aucune ». Si une scène a une bulle, le prompt GROK dit aussi : the quantity bubble stays sharp and readable.'
         : '- BULLE : « aucune » (pas de quantités dans ce format' + (vo ? ', la voix off explique' : '') + '), sauf si c\'est vraiment indispensable.',
       '- BRUITAGE : le bruitage clé en quelques mots.',
-      vo ? '- VOIX : la phrase de voix off en ANGLAIS pour cette scène (8 à 14 mots).' : '',
+      vo ? '- VOIX : la phrase de voix off en ANGLAIS pour cette scène, 8 à 13 mots MAXIMUM (elle doit tenir en 5 s). Jamais plus.' : '',
       '',
       opts.fix ? 'CORRECTIONS DEMANDÉES : ' + opts.fix : '',
       'Réponds en TEXTE (pas de JSON, pas de tableau), exactement dans ce format, avec ' + N + ' scènes :',
@@ -261,6 +271,22 @@
       sceneFormat(ep.voiceOver, i + 1)
     ].filter(Boolean).join('\n');
   }
+
+  /** Raccourcit les phrases de voix off trop longues (pour qu'elles tiennent dans leurs 6 s). */
+  function shortenVoPrompt(ep, idx) {
+    return [
+      'Voix off anglaise de la vidéo « ' + (ep.title || '') + ' ». Ces phrases sont trop longues pour leur scène de 6 secondes.',
+      'Réécris chacune en 8 à 12 mots MAXIMUM, en anglais naturel et chaleureux, même sens, même rôle dans l\'histoire.',
+      idx.map(i => 'SCÈNE ' + (i + 1) + ' : ' + ((ep.clips || [])[i] || {}).vo).join('\n'),
+      'Réponds en TEXTE, une ligne par scène, exactement ainsi :',
+      idx.map(i => 'VOIX ' + (i + 1) + ' : …').join('\n')
+    ].join('\n');
+  }
+  function parseShortVo(text) {
+    const out = {}; for (const l of stripUi(clean(text)).split('\n')) { const m = l.match(/^\s*VOIX\s*(\d+)\s*:\s*(.+)$/i); if (m && !/^…$/.test(m[2].trim())) out[Number(m[1]) - 1] = m[2].trim(); }
+    return out;
+  }
+  const voTooLong = (c) => String((c && c.vo) || '').split(/\s+/).filter(Boolean).length > 14;
 
   /** 3 hooks au choix pour le clip 1 (en gardant la suite du storyboard). */
   function hooksPrompt(ep) {
@@ -408,13 +434,13 @@
     if (ep.voiceOver) {
       const v = String(c.vo || '').trim(); const n = v.split(/\s+/).filter(Boolean).length;
       if (!v) warn.push('Voix off manquante');
-      else if (n > 16) warn.push('Voix off trop longue (' + n + ' mots, max 14)');
+      else if (n > 14) warn.push('Voix off trop longue (' + n + ' mots, max 14)');
     }
     return warn;
   }
 
   const NO_SEARCH = 'IMPORTANT : ne fais AUCUNE recherche sur internet et n\'utilise aucun outil. Réponds tout de suite, directement, uniquement dans le format demandé, sans rien avant ni après.';
   const withNS = (f) => function () { return f.apply(null, arguments) + '\n\n' + NO_SEARCH; };
-  const api = { DURATIONS, durations, CLIP_SEC, CHARACTERS, GENDER, DECOR, STYLE, KINDS, DRAMAS, HOOKS, VOICES, TONES, hooksPrompt: withNS(hooksPrompt), INTENSITY, nClips, totalSec, tc, storyboardPrompt: withNS(storyboardPrompt), ideasPrompt: withNS(ideasPrompt), montagePrompt, clipRewritePrompt: withNS(clipRewritePrompt), reviewPrompt: withNS(reviewPrompt), imagePrompt, grokPrompt, parseJson, normClip, checkClip, parseBlocks, parseStoryboard, parseProposals, parseHooks, parseClip, complete, cut };
+  const api = { DURATIONS, durations, CLIP_SEC, CHARACTERS, GENDER, DECOR, STYLE, KINDS, DRAMAS, HOOKS, VOICES, TONES, hooksPrompt: withNS(hooksPrompt), INTENSITY, nClips, totalSec, tc, storyboardPrompt: withNS(storyboardPrompt), ideasPrompt: withNS(ideasPrompt), montagePrompt, clipRewritePrompt: withNS(clipRewritePrompt), reviewPrompt: withNS(reviewPrompt), imagePrompt, grokPrompt, parseJson, normClip, checkClip, parseBlocks, parseStoryboard, parseProposals, parseHooks, parseClip, complete, cut, stripUi, shortenVoPrompt: withNS(shortenVoPrompt), parseShortVo, voTooLong };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.BCPrompts = api;
 })(typeof window !== 'undefined' ? window : globalThis);

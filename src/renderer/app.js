@@ -64,8 +64,10 @@
     });
     const stop = new Promise((_, reject) => { S.cancelAsk = () => reject(new Error('Arrêté')); });
     try {
-      const r = await Promise.race([stop, bc.ask(id, prompt, label, kind, n).then(x => ({ x: kind ? P.cut(kind, x) : x, eng: true })), watch.then(x => ({ x, eng: false }))]);
+      const epNow = ep(); const r = await Promise.race([stop, bc.ask(id, prompt, label, kind, n, (epNow && epNow.chatUrl) || '').then(x => ({ x: kind ? P.cut(kind, x) : x, eng: true })), watch.then(x => ({ x, eng: false }))]);
       // Réponse trouvée par la surveillance : on libère ChatGPT (sinon le moteur continue d'attendre)
+      // Une seule discussion ChatGPT par épisode : on retient son adresse pour les demandes suivantes
+      try { const u = await bc.gptUrl(id); if (u && epNow && epNow.chatUrl !== u) patch({ chatUrl: u }, true); } catch (_) {}
       if (!r.eng && S.gpt && S.gpt.running && (S.gpt.total || 1) <= 1) bc.gptStop().catch(() => {});
       return r.x;
     } finally { done = true; S.cancelAsk = null; }
@@ -198,6 +200,7 @@
     h += '<div class="timeline" id="timeline">' + clips.map((c, i) => '<a class="sg' + (i === 0 ? ' drama' : '') + '" href="#sc' + i + '" style="--fill:' + (c.ok ? 1 : 0) + '"><span>' + (i === 0 ? (k === 'astuce' ? '❓ PROBLÈME' : '💥 HOOK') : 'Scène ' + (i + 1)) + '</span></a>').join('') +
       clips.map((_, i) => '<span class="tk" style="left:' + (i / clips.length * 100) + '%">' + (i * P.CLIP_SEC) + 's</span>').join('') + '<span class="tk" style="left:100%">' + (clips.length * P.CLIP_SEC) + 's</span></div>';
     h += '<div class="script">' + clips.map((c, i) => sceneCard(e, c, i)).join('') + '</div>';
+    h += '<div class="glass pad row" style="margin-top:18px;justify-content:space-between"><div><h3>Tout est bon ?</h3><p class="small muted">Un clic valide toutes les scènes (inutile de cocher OK une par une) et lance les ' + clips.length + ' images dans ChatGPT.</p></div><button class="btn gold big" data-act="validateSb">✅ Tout valider · générer les ' + clips.length + ' images</button></div>';
     return h;
   }
 
@@ -226,7 +229,7 @@
         '<label class="tag">🔊<input type="text" data-cf="sfx" data-i="' + i + '" value="' + esc(c.sfx) + '" placeholder="bruitage"></label></div>' +
         '<div class="sc-prompts"><label class="f"><span>🖼️ Image · ChatGPT <span class="h">(français)</span></span><textarea data-cf="image" data-i="' + i + '" rows="4">' + esc(c.image) + '</textarea></label>' +
         '<label class="f"><span>🎥 Vidéo · Grok <span class="h">(anglais, 6 s · ' + words + ' mots)</span></span><textarea class="mono" data-cf="grok" data-i="' + i + '" rows="4">' + esc(c.grok) + '</textarea></label></div>' +
-        '<div class="row" style="gap:6px">' + (w.length ? w.map(x => '<span class="pill warn">⚠️ ' + esc(x) + '</span>').join('') : '<span class="pill ok">✓ rien à corriger</span>') + '<span style="flex:1"></span>' +
+        '<div class="row" style="gap:6px">' + (w.length ? w.map(x => '<span class="pill warn">⚠️ ' + esc(x) + '</span>').join('') : '<span class="pill ok">✓ rien à corriger</span>') + (P.voTooLong(c) ? '<button class="btn sm gold" data-act="shortVo"' + (S.busy.vo ? ' disabled' : '') + '>' + (S.busy.vo ? '<span class="spin"></span>' : '✂️') + ' Raccourcir la voix</button>' : '') + '<span style="flex:1"></span>' +
           (i === 0 ? '<button class="btn sm gold" data-act="hooks"' + (S.busy.hooks ? ' disabled' : '') + '>' + (S.busy.hooks ? '<span class="spin"></span>' : '🎣') + ' 3 autres ' + (astuce ? 'débuts' : 'hooks') + '</button>' : '') +
           '<input type="text" data-rwi="' + i + '" placeholder="Que changer ?" style="width:170px;padding:6px 10px"><button class="btn sm" data-rw="' + i + '"' + (S.busy.rw ? ' disabled' : '') + '>' + (S.busy.rw === i + 1 ? '<span class="spin"></span>' : '↻') + ' Réécrire</button>' +
           '<button class="btn sm ghost" data-cpimg="' + i + '">Copier image</button><button class="btn sm ghost" data-cpgrok="' + i + '">Copier Grok</button></div>' +
@@ -408,6 +411,19 @@
     const e = ep();
     patch({ clips: r.clips, logline: r.logline, title: e.title || r.title }, true);
     S.sel = 0; toast('Storyboard prêt : ' + r.clips.length + ' scènes ✓' + (r.changes ? ' · ' + r.changes : ''));
+    if (ep().voiceOver && r.clips.some(P.voTooLong)) setTimeout(() => shortenVo(), 300);
+  }
+  // Voix off trop longues : ChatGPT les raccourcit tout seul (on ne touche qu'aux scènes concernées)
+  async function shortenVo() {
+    const e = ep(); const idx = (e.clips || []).map((c, i) => P.voTooLong(c) ? i : -1).filter(i => i >= 0);
+    if (!idx.length || S.busy.vo) return; S.busy.vo = true; toast('🎙️ Voix off trop longue : ChatGPT la raccourcit…'); soft();
+    try {
+      const txt = await ask(P.shortenVoPrompt(e, idx), 'Voix off plus courtes', 'vo', idx.length);
+      const m = P.parseShortVo(txt); const clips = (ep().clips || []).slice();
+      for (const i of idx) if (m[i]) clips[i] = Object.assign({}, clips[i], { vo: m[i] });
+      patch({ clips }, true); toast('🎙️ Voix off ajustées ✓');
+    } catch (x) { err(x); }
+    S.busy.vo = false; soft();
   }
 
   document.addEventListener('click', async (ev) => {
@@ -475,6 +491,7 @@
           catch (x) { err(x); }
           S.busy.ideas = false; return soft();
         }
+        case 'shortVo': return shortenVo();
         case 'rescue': return rescue();
         case 'stopAll': return stopAll();
         case 'ideasClear': patch({ ideas: [], ideaPick: null }); return soft();

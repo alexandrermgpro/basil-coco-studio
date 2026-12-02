@@ -125,3 +125,11 @@ test('réponses écrites : storyboard, propositions, hooks, scène', () => {
   assert.equal(P.parseClip('=== SCÈNE 3 (12–18 s) : T\nACTION : a\nIMAGE : i\nGROK : g\nBULLE : aucune\nBRUITAGE : s').image, 'i');
   assert.equal(P.parseStoryboard('{"clips":[{"title":"J","image":"x"}]}').clips[0].title, 'J'); // ancien format JSON
 });
+
+test('texte de l\'interface ChatGPT retiré, voix off raccourcies', () => {
+  const page = 'TITRE : Citron\nRÉSUMÉ : x\n=== SCÈNE 1 (0–6 s) : A\nACTION : a\nIMAGE : i\nGROK : 0–2s: a. Audio: b\nBULLE : aucune\nBRUITAGE : s\nVOIX : Coco wins!\nCopier\nPartager\n\nChatGPT peut faire des erreurs. Vérifiez les informations importantes.';
+  assert.equal(P.parseStoryboard(P.cut('storyboard', page)).clips[0].vo, 'Coco wins!');
+  assert.ok(P.voTooLong({ vo: 'one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen' }));
+  assert.deepEqual(P.parseShortVo('SCÈNE 5 : trop long\nVOIX 5 : … \nVOIX 5 : Coco wins again!'), { 4: 'Coco wins again!' });
+  assert.ok(P.complete('vo', 'VOIX 5 : Coco wins again!', 1));
+});

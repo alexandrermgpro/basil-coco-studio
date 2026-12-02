@@ -185,6 +185,8 @@ function startGpt(wcId, queue, { startNewChat = true } = {}) {
       const ep = store.find(slot.epId); if (!ep) return;
       const ext = img.mime.includes('png') ? '.png' : img.mime.includes('webp') ? '.webp' : '.jpg';
       const f = store.addCandidate(ep, slot.i, img.buffer, ext);
+      // première image de l'épisode : on retient sa discussion ChatGPT, les suivantes y iront aussi
+      try { const u = gptWc(wcId).getURL(); if (!ep.imgChatUrl && /chatgpt\.com\/(c|g\/[^/]+\/c)\//.test(u)) store.save({ id: ep.id, imgChatUrl: u }); } catch (_) {}
       send('images:new', { epId: ep.id, i: slot.i, file: f });
     },
     onText: (c, text, diag) => {
@@ -201,11 +203,11 @@ function startGpt(wcId, queue, { startNewChat = true } = {}) {
 }
 
 /** Envoie un prompt texte à ChatGPT (nouvelle discussion) et renvoie la réponse écrite. */
-function askChatGPT(wcId, prompt, label, kind, n) {
+function askChatGPT(wcId, prompt, label, kind, n, chatUrl) {
   const id = 'txt-' + Date.now().toString(36);
   return new Promise((resolve, reject) => {
     textWaiters.set(id, { resolve, reject });
-    try { startGpt(wcId, [{ id, label: label || 'Storyboard', files: [], prompt, slots: [], expectText: true, newChat: true, accept: (t) => kind ? P.complete(kind, t, n) : (() => { try { P.parseJson(t); return true; } catch (_) { return false; } })() }], { startNewChat: true }); }
+    try { startGpt(wcId, [{ id, label: label || 'Storyboard', files: [], prompt, slots: [], expectText: true, newChat: true, chatUrl: chatUrl || '', accept: (t) => kind ? P.complete(kind, t, n) : (() => { try { P.parseJson(t); return true; } catch (_) { return false; } })() }], { startNewChat: true }); }
     catch (e) { textWaiters.delete(id); reject(e); }
   });
 }
@@ -217,6 +219,7 @@ function imageQueue(ep, indexes, { again = false } = {}) {
     label: 'Clip ' + (i + 1) + ' · ' + ((ep.clips[i] || {}).title || ''),
     files: [], prompt: '',
     // préparé au moment de l'envoi : l'image du clip précédent, gardée entre-temps, sert de référence
+    chatUrl: ep.imgChatUrl || '',
     prepare: async () => {
       const cur = store.find(ep.id) || ep; const r = store.refsFor(cur, i);
       return { files: r.files, prompt: (again ? 'NOUVELLE DEMANDE — refais cette image, différente de la précédente, en respectant parfaitement la description.\n\n' : '') + P.imagePrompt(cur, i, r.labels) };
@@ -256,7 +259,9 @@ function registerIpc() {
 
   // Storyboard : écrit, réécrit ou relu par ChatGPT
   handle('sb:prompt', (ep, kind, i, instr) => kind === 'clip' ? P.clipRewritePrompt(ep, i, instr) : kind === 'review' ? P.reviewPrompt(ep) : P.storyboardPrompt(ep, { fix: instr }));
-  handle('sb:ask', async (wcId, prompt, label, kind, n) => askChatGPT(wcId, prompt, label, kind, n));
+  handle('sb:ask', async (wcId, prompt, label, kind, n, chatUrl) => askChatGPT(wcId, prompt, label, kind, n, chatUrl));
+  // Adresse de la discussion ChatGPT ouverte (pour garder une seule discussion par épisode)
+  handle('gpt:url', (wcId) => { const u = gptWc(wcId).getURL(); return /chatgpt\.com\/(c|g\/[^/]+\/c)\//.test(u) ? u : ''; });
 
   // Images
   handle('img:generate', (wcId, epId, indexes, again) => { const ep = store.find(epId); if (!ep) throw new Error('Épisode introuvable'); return startGpt(wcId, imageQueue(ep, indexes, { again }), { startNewChat: !(gpt && gpt.state.running) }); });

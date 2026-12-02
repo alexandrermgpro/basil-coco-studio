@@ -1,5 +1,6 @@
 // Moteur repris de TED Manager (Annonce IA). Modifications : réponse écrite lue jusqu'à 30 000 caractères (storyboards) ;
 // option c.accept(texte) pour reconnaître une réponse complète (JSON) même si l'attente normale échoue ;
+// c.chatUrl : rouvre une discussion existante (une discussion par épisode) au lieu d'en créer une nouvelle ;
 // sélecteurs de la nouvelle interface ChatGPT (déc. 2026 : data-message-role, data-composer-submit, mobile-composer-prompt).
 // Auto-Pilotematique de ChatGPT (page intégrée au studio, ton compte ChatGPT habituel).
 // Pour chaque commande : nouvelle discussion (option), photos jointes, prompt collé, envoi,
@@ -380,7 +381,7 @@ class GptAutomation {
               if (String(here).split('?')[0] !== chatUrl) { await this.driver.navigate(chatUrl); await this._waitFor(s => s.ready, 45000, `ouverture de ${this.name}`); await sleep(rnd(3000, 4500)); }
               else await this._waitFor(s => s.ready && !s.generating, 60000, 'discussion prête');
             }
-            else if ((i === 0 && attempt === 0 && startNewChat) || (c.newChat && attempt === 0 && i > 0)) { await this.driver.navigate(newChatUrl); await this._waitFor(s => s.ready, 45000, `ouverture de ${this.name}`); await sleep(rnd(3500, 5000)); }
+            else if ((i === 0 && attempt === 0 && startNewChat) || (c.newChat && attempt === 0 && i > 0)) { await this.driver.navigate(c.chatUrl || newChatUrl); await this._waitFor(s => s.ready, 45000, `ouverture de ${this.name}`); await sleep(rnd(3500, 5000)); }
             else await this._waitFor(s => s.ready && !s.generating, 60000, 'discussion prête');
             await this._clearComposer({ attachments: true }); // jamais de photos restées d'un essai précédent
             const before = await this._state();
