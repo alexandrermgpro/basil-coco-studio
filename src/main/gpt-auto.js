@@ -1,5 +1,6 @@
 // Moteur repris de TED Manager (Annonce IA). Modifications : réponse écrite lue jusqu'à 30 000 caractères (storyboards) ;
 // option c.accept(texte) pour reconnaître une réponse complète (JSON) même si l'attente normale échoue ;
+// c.noFollowUp : pas de relance « Continue… » (une image par demande) ; esquisses floues ignorées ;
 // c.chatUrl : rouvre une discussion existante (une discussion par épisode) au lieu d'en créer une nouvelle ;
 // sélecteurs de la nouvelle interface ChatGPT (déc. 2026 : data-message-role, data-composer-submit, mobile-composer-prompt).
 // Auto-Pilotematique de ChatGPT (page intégrée au studio, ton compte ChatGPT habituel).
@@ -71,6 +72,8 @@ const stateJs = (SEL) => `(() => {
     if (w < 200 || !src || /avatar|icon|logo|profil/i.test((i.alt || '') + src) || !after(i) || i.closest('form, nav, header')) return false;
     if (i.closest(${JSON.stringify(SEL.user.join(','))})) return false;
     if (/^(blob:|data:)/.test(src) && !/g[ée]n[ée]r/i.test(i.alt || '')) return false;
+    // esquisse en cours (image floue qui se précise) : pas encore l'image finale
+    if (i.closest('[aria-busy="true"]') || /blur[(]/.test(getComputedStyle(i).filter || '')) return false;
     const key = src.split('?')[0]; if (seen.has(key)) return false; seen.add(key); return true;
   }).map(i => ({ src: i.currentSrc || i.src, done: i.complete && i.naturalWidth > 0 }));
   const body = (document.body ? document.body.innerText : '').slice(-3000);
@@ -409,7 +412,7 @@ class GptAutomation {
             // ChatGPT s'est arrêté avant la fin (ex. une seule image puis « je continue ? ») :
             // on lui demande la suite dans la même discussion, sans renvoyer les photos.
             const images = [...res.images];
-            for (let f = 0; f < (c.followUps ? c.followUps.length + 1 : 1) && slots.length && images.length < slots.length && !this.state.stopped; f++) {
+            for (let f = 0; !c.noFollowUp && f < (c.followUps ? c.followUps.length + 1 : 1) && slots.length && images.length < slots.length && !this.state.stopped; f++) {
               const k = images.length, labels = c.viewLabels || [];
               this._emit({ step: `image ${k + 1}/${slots.length} demandée`, received: k, expected: slots.length });
               await sleep(rnd(1500, 3000));

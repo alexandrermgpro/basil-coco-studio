@@ -133,8 +133,18 @@ function watchGrokDownloads() {
 
 // ---------------------------------------------------------------- Téléchargements ChatGPT (montage) → dossier montage
 let gptDownload = null; // { epId, resolve, reject, timer }
+let imgCapture = null; // { url, resolve, reject, timer } : téléchargement d'une image générée par le navigateur lui-même
 function watchGptDownloads() {
   session.fromPartition(GPT_PARTITION).on('will-download', (_e, item) => {
+    if (imgCapture && (!imgCapture.url || item.getURL() === imgCapture.url || item.getURLChain().includes(imgCapture.url))) {
+      const c = imgCapture; imgCapture = null; clearTimeout(c.timer);
+      const tmp = path.join(app.getPath('temp'), 'bc-img-' + Date.now() + '.bin'); item.setSavePath(tmp);
+      item.once('done', (_ev, state) => {
+        if (state !== 'completed') return c.reject(new Error('téléchargement interrompu'));
+        try { const buf = fs.readFileSync(tmp); fs.unlinkSync(tmp); c.resolve({ mime: item.getMimeType() || 'image/png', buffer: buf }); } catch (e) { c.reject(e); }
+      });
+      return;
+    }
     const t = gptDownload; if (!t) return; // téléchargement normal : rien d'automatique
     const ep = store.find(t.epId); const name = item.getFilename() || 'montage.mp4';
     const dst = path.join(ep._dir, 'montage', store.dirName(ep) + ' (ChatGPT)' + (path.extname(name) || '.mp4'));
@@ -164,9 +174,17 @@ function driverFor(wc, referer) {
     cdp: (m, p) => { if (!wc.debugger.isAttached()) wc.debugger.attach('1.3'); return wc.debugger.sendCommand(m, p); },
     navigate: (url) => wc.loadURL(url),
     fetchImage: async (src) => {
-      const r = await wc.session.fetch(src, { headers: { Referer: referer } });
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      return { mime: (r.headers.get('content-type') || 'image/png').split(';')[0], buffer: Buffer.from(await r.arrayBuffer()) };
+      // 1) requête directe avec ta session ChatGPT
+      try {
+        const r = await wc.session.fetch(src, { headers: { Referer: referer } });
+        const mime = (r.headers.get('content-type') || '').split(';')[0];
+        if (r.ok && /^image\//.test(mime)) { const buffer = Buffer.from(await r.arrayBuffer()); if (buffer.length > 1000) return { mime, buffer }; }
+      } catch (_) {}
+      // 2) comme un clic « Télécharger » : le navigateur récupère l'image lui-même
+      return new Promise((resolve, reject) => {
+        imgCapture = { url: src, resolve, reject, timer: setTimeout(() => { imgCapture = null; reject(new Error('image non récupérée')); }, 45000) };
+        try { wc.downloadURL(src); } catch (e) { clearTimeout(imgCapture.timer); imgCapture = null; reject(e); }
+      });
     },
     focus: () => { try { win.focus(); } catch (_) {} wc.focus(); }
   };
@@ -179,7 +197,7 @@ function startGpt(wcId, queue, { startNewChat = true } = {}) {
   try { wc.setBackgroundThrottling(false); } catch (_) {}
   gpt = new GptAutomation({
     driver: driverFor(wc, PROVIDERS.chatgpt.referer), provider: 'chatgpt',
-    timing: { pauseMin: settings.pauseMin * 1000, pauseMax: Math.max(settings.pauseMax, settings.pauseMin) * 1000 },
+    timing: { pauseMin: settings.pauseMin * 1000, pauseMax: Math.max(settings.pauseMax, settings.pauseMin) * 1000, idleMs: 240000 },
     onProgress: (st) => send('gpt:progress', st),
     saveImage: async (slot, img) => {
       const ep = store.find(slot.epId); if (!ep) return;
@@ -224,7 +242,7 @@ function imageQueue(ep, indexes, { again = false } = {}) {
       const cur = store.find(ep.id) || ep; const r = store.refsFor(cur, i);
       return { files: r.files, prompt: (again ? 'NOUVELLE DEMANDE — refais cette image, différente de la précédente, en respectant parfaitement la description.\n\n' : '') + P.imagePrompt(cur, i, r.labels) };
     },
-    slots: [{ epId: ep.id, i }], expectText: false
+    slots: [{ epId: ep.id, i }], expectText: false, noFollowUp: true
   }));
 }
 
