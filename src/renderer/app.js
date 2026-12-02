@@ -420,7 +420,44 @@
       '<div class="row"><label class="f" style="width:150px">Voix : ' + S.mix.voice.toFixed(1) + '×<input type="range" id="mixVoice" min="0.8" max="2.4" step="0.1" value="' + S.mix.voice + '"></label><label class="f" style="width:150px">Son des clips : ' + Math.round(S.mix.clips * 100) + ' %<input type="range" id="mixClips" min="0" max="1" step="0.05" value="' + S.mix.clips + '"></label>' + (S.music ? '<label class="f" style="width:150px">Musique : ' + Math.round(S.mix.music * 100) + ' %<input type="range" id="mixMusic" min="0.05" max="0.8" step="0.05" value="' + S.mix.music + '"></label>' : '') + '</div>' +
       '<div class="row"><button class="btn" data-act="mtgRedo" data-m="local"' + (S.busy.mtg ? ' disabled' : '') + '>↻ Refaire sur le PC (réglages ci-dessus)</button><button class="btn" data-act="mtgRedo" data-m="gpt"' + (S.busy.mtg ? ' disabled' : '') + '>↻ Refaire avec ChatGPT (avec ma consigne)</button></div></div></div></div>';
     if (last) h += '<div class="glass pad" style="margin-top:18px;border-color:rgba(98,214,122,.6)"><div class="row" style="justify-content:space-between"><span class="pill ok">✓ Validé · dans le dossier partagé (Drive)</span></div><div class="player"><video src="' + src(last) + '" controls></video><div class="col"><div class="kicker">Résultat</div><h2>' + esc(last.split(/[\\/]/).pop()) + '</h2><p class="muted">Rangé dans le dossier « montage » de l\'épisode, donc aussi dans ton Drive partagé.</p><div class="row"><button class="btn" data-showfile="' + esc(last) + '">📂 Ouvrir le dossier</button></div></div></div></div>';
+    if (last || S.media && S.media.montageCand || S.busy.pub || (e.pub && e.pub.title)) h += pubBlock(e);
     return h;
+  }
+
+
+  // ------------------------------------------------------------------ Publication : titre, description, hashtags, couverture
+  function pubBlock(e) {
+    const pub = e.pub || {}; const cv = (S.media && S.media.cover) || { candidates: [] };
+    const cShow = cv.kept || (cv.candidates || []).slice(-1)[0];
+    const running = S.busy.pub; const covRun = S.gpt && S.gpt.running && (S.gpt.queue || []).some(q => q.state !== 'faite' && q.state !== 'annulée' && String(q.id).indexOf('img-' + e.id + '-99-') === 0);
+    const field = (id, label, val, rows) => '<div class="col" style="gap:6px"><div class="row" style="justify-content:space-between"><b class="small">' + label + '</b><button class="btn sm ghost" data-cppub="' + id + '">Copier</button></div><textarea class="pubf" id="' + id + '" rows="' + rows + '">' + esc(val || '') + '</textarea></div>';
+    let h = '<div class="glass pad col" style="margin-top:18px"><div class="row" style="justify-content:space-between"><div><h3>📣 Publication</h3><p class="small muted">Titre, description avec hashtags et couverture, prêts à copier-coller sur TikTok, Instagram et Facebook. Tout reste modifiable.</p></div>' +
+      '<button class="btn gold" data-act="pubMake"' + (running ? ' disabled' : '') + '>' + (running ? '<span class="spin"></span> ChatGPT écrit…' : pub.title ? '↻ Réécrire' : '✨ Créer titre, description et couverture') + '</button></div>';
+    if (pub.title || pub.description) {
+      h += '<div class="pubgrid"><div class="col" style="gap:12px">' + field('pubTitle', '🏷️ Titre', pub.title, 2) + field('pubDesc', '📝 Description', pub.description, 6) + field('pubTags', '#️⃣ Hashtags', pub.hashtags, 3) +
+        '<button class="btn" data-cppub="all">📋 Tout copier (titre + description + hashtags)</button></div>';
+    } else h += '<div class="pubgrid"><div class="empty" style="min-height:120px">' + (running ? 'ChatGPT écrit le titre et la description…' : 'Pas encore de texte : il se crée tout seul quand tu cliques sur Monter.') + '</div>';
+    h += '<div class="col" style="gap:8px;align-items:stretch"><b class="small">🖼️ Couverture</b><div class="frame' + (cv.kept ? ' kept' : '') + (covRun ? ' loading' : '') + '" style="min-height:260px;aspect-ratio:9/16;max-width:220px;margin:0 auto">' +
+      (covRun ? '<span>ChatGPT dessine…</span>' : cShow ? '<img src="' + src(cShow) + '" alt="" data-zoom="' + esc(cShow) + '">' : '<span>Pas encore de couverture</span>') + '</div>' +
+      (!covRun && cShow && !cv.kept ? '<button class="btn gold" data-ckeep="' + esc(cShow) + '">✓ Garder la couverture</button>' : '') +
+      '<input type="text" class="imgfix" id="coverFix" placeholder="Que changer ? (facultatif)" value="' + esc(S.coverFix || '') + '">' +
+      '<div class="row" style="justify-content:center"><button class="btn sm" data-act="coverRegen"' + (covRun ? ' disabled' : '') + '>↻ ' + (cShow ? 'Régénérer' : 'Générer') + '</button>' + (cShow ? '<button class="btn sm ghost" data-showfile="' + esc(cShow) + '">📂 Ouvrir</button>' : '') + '</div></div></div></div>';
+    return h;
+  }
+  async function genPublication(force) {
+    const e = ep(); if (!e) return; if (S.busy.pub) return;
+    if (!wvId('chatgpt')) { S.dockOpen = true; S.ai = 'chatgpt'; dockSync(); return toast('Connecte-toi d\'abord à ChatGPT dans le panneau'); }
+    S.busy.pub = true; if (S.view === 'montage') soft();
+    try {
+      if (force || !(e.pub && e.pub.title)) { const txt = await ask(P.publishPrompt(e), 'Publication', 'publish', 1); const r = P.parsePublish(txt); if (!r.title) throw new Error('Pas de titre dans la réponse de ChatGPT'); patch({ pub: r }, true); }
+      const cv = (S.media && S.media.cover) || { candidates: [] };
+      if (!cv.kept && !(cv.candidates || []).length) await genCover(false);
+    } catch (x) { err(x); }
+    S.busy.pub = false; if (S.view === 'montage') soft();
+  }
+  async function genCover(again, fix) {
+    const e = ep(); const id = wvId('chatgpt'); if (!id) return;
+    try { await bc.genCover(id, e.id, !!again, fix || ''); } catch (x) { toast('⚠️ ' + x.message); }
   }
 
   // ------------------------------------------------------------------ Bibliothèque & réglages
@@ -490,7 +527,7 @@
   }
 
   document.addEventListener('click', async (ev) => {
-    const t = ev.target.closest('[data-go],[data-open],[data-act],[data-sel],[data-kind],[data-drama],[data-tone],[data-int],[data-n],[data-delep],[data-idea],[data-hook],[data-rw],[data-refchar],[data-refdecor],[data-vo],[data-impvo],[data-voice],[data-pickhook],[data-quick],[data-keep],[data-vkeep],[data-vregen],[data-grab],[data-del],[data-redo],[data-regen],[data-imp],[data-cpimg],[data-zoom],[data-target],[data-cpgrok],[data-impclip],[data-delclip],[data-showimg],[data-libadd],[data-librm],[data-cancel],[data-showfile],[data-ai]');
+    const t = ev.target.closest('[data-go],[data-open],[data-act],[data-sel],[data-kind],[data-drama],[data-tone],[data-int],[data-n],[data-delep],[data-idea],[data-hook],[data-rw],[data-refchar],[data-refdecor],[data-vo],[data-impvo],[data-voice],[data-pickhook],[data-quick],[data-keep],[data-ckeep],[data-cppub],[data-vkeep],[data-vregen],[data-grab],[data-del],[data-redo],[data-regen],[data-imp],[data-cpimg],[data-zoom],[data-target],[data-cpgrok],[data-impclip],[data-delclip],[data-showimg],[data-libadd],[data-librm],[data-cancel],[data-showfile],[data-ai]');
     if (!t || t.closest('.modal')) return;
     const d = t.dataset; const e = ep();
     try {
@@ -517,6 +554,8 @@
       if (d.del) { ev.stopPropagation(); await bc.discard(d.del); await loadMedia(); return soft(); }
       if (d.redo != null) { ev.stopPropagation(); await bc.discard(d.f); await loadMedia(); soft(); return genImgs([Number(d.redo)], true); }
       if (d.regen != null) return regenImg(Number(d.regen));
+      if (d.ckeep) { const cv = (S.media && S.media.cover) || { candidates: [] }; const others = (cv.candidates || []).filter(f => f !== d.ckeep); await bc.keep(e.id, 99, d.ckeep); for (const f of others) { try { await bc.discard(f); } catch (_) {} } await loadMedia(); toast('Couverture gardée ✓'); return soft(); }
+      if (d.cppub) { const p = e.pub || {}; return copy(d.cppub === 'all' ? [p.title, '', p.description, '', p.hashtags].join('\n') : d.cppub === 'pubTitle' ? p.title : d.cppub === 'pubDesc' ? p.description : p.hashtags); }
       if (d.vkeep != null) { const k = Number(d.vkeep); const others = ((S.media && S.media.clips[k]) || { clipCands: [] }).clipCands.filter(f => f !== d.f); await bc.keepVideo(e.id, k, d.f); for (const f of others) { try { await bc.discard(f); } catch (_) {} } await loadMedia(); toast('Clip gardé ✓'); return soft(); }
       if (d.vregen != null) return regenVid(Number(d.vregen));
       if (d.grab != null) { ev.stopPropagation(); const id = wvId('chatgpt'); if (!id) return toast('Ouvre ChatGPT dans le panneau'); try { await bc.grabImage(id, e.id, Number(d.grab)); await loadMedia(); toast('Image récupérée ✓'); return soft(); } catch (x) { return toast(x.message); } }
@@ -601,6 +640,8 @@
         case 'music': { const f = await bc.pickMusic(); if (f) { S.music = f; soft(); } return; }
         case 'noMusic': S.music = null; return soft();
         case 'mtgKeep': { await bc.keepMontage(e.id, S.media.montageCand); await loadMedia(); toast('Montage validé ✓ rangé dans le Drive'); return soft(); }
+        case 'pubMake': return genPublication(true);
+        case 'coverRegen': { const cv = (S.media && S.media.cover) || { candidates: [] }; const fix = ($('#coverFix') ? $('#coverFix').value : '').trim(); S.coverFix = ''; for (const f of (cv.candidates || []).concat(cv.kept ? [cv.kept] : [])) { try { await bc.discard(f); } catch (_) {} } await loadMedia(); soft(); return genCover(true, fix); }
         case 'mtgRedo': {
           const fix = ($('#mtgFix') ? $('#mtgFix').value : S.mtgFix || '').trim(); S.mtgFix = fix;
           const gptM = d.m === 'gpt'; S.busy.mtg = true; S.montageStep = 'Démarrage…'; soft();
@@ -614,10 +655,11 @@
         }
         case 'montageLocal': case 'montageGpt': {
           S.busy.mtg = true; S.montageStep = 'Démarrage…'; soft();
+          if (d.act === 'montageLocal') genPublication(false); // titre, description et couverture se font pendant le montage
           try {
             if (e.voiceOver) await autoVoices();
             const r = d.act === 'montageGpt' ? await bc.gptMontage(wvId('chatgpt'), e.id, { music: S.music }) : await bc.runMontage(e.id, { music: S.music });
-            toast('Vidéo prête ✓ ' + (r.duration ? Math.round(r.duration) + ' s' : ''));
+            toast('Vidéo prête ✓ ' + (r.duration ? Math.round(r.duration) + ' s' : '')); if (d.act === 'montageGpt') genPublication(false);
           } catch (x) { err(x); }
           S.busy.mtg = false; await loadMedia(); return soft();
         }
@@ -731,12 +773,13 @@
       await loadMedia(); if (idx().some(i => !M(i).clip && !(M(i).clipCands || []).length)) throw new Error('Il manque des vidéos après 3 essais : regarde la page Grok');
       await keepAllClips(); A.done.videos = true; renderNav();
       // 3 · MONTAGE sur le PC (voix par défaut)
-      autoSet('montage', 'Montage en cours…'); S.view = 'montage'; S.busy.mtg = true; S.montageStep = 'Démarrage…'; await loadMedia(); render();
+      autoSet('montage', 'Montage en cours…'); S.view = 'montage'; S.busy.mtg = true; S.montageStep = 'Démarrage…'; await loadMedia(); render(); genPublication(false);
       try {
         if (ep().voiceOver) { autoSet('montage', 'Création des voix…'); await autoVoices(); }
         autoSet('montage', 'Assemblage de la vidéo…');
         const mr = await bc.runMontage(e.id, { music: S.music }); await loadMedia(); if (S.media && S.media.montageCand) await bc.keepMontage(e.id, S.media.montageCand);
       } finally { S.busy.mtg = false; }
+      autoSet('montage', 'Titre, description et couverture…'); await waitIdle(() => S.busy.pub || (S.gpt && S.gpt.running)); await loadMedia();
       A.done.montage = true; A.running = false; A.stage = 'fini'; A.text = 'Ta vidéo est prête ✓';
       await loadMedia(); render(); renderAuto(); toast('🎉 Vidéo prête !');
     } catch (x) {
@@ -875,7 +918,7 @@
 
   // saisie : enregistrement automatique
   document.addEventListener('input', (ev) => {
-    const t = ev.target; if (t.id === 'refineTxt') { S.refine = t.value; return; } if (t.id === 'mtgFix') { S.mtgFix = t.value; return; } if (t.id === 'mixVoice') { S.mix.voice = Number(t.value); return; } if (t.id === 'mixClips') { S.mix.clips = Number(t.value); return; } if (t.id === 'mixMusic') { S.mix.music = Number(t.value); return; } if (t.dataset && t.dataset.vidfix != null) { (S.vidFix = S.vidFix || {})[t.dataset.vidfix] = t.value; return; } if (t.dataset && t.dataset.imgfix != null) { (S.imgFix = S.imgFix || {})[t.dataset.imgfix] = t.value; return; } const e = ep(); if (!e) return;
+    const t = ev.target; if (t.id === 'refineTxt') { S.refine = t.value; return; } if (t.id === 'coverFix') { S.coverFix = t.value; return; } if (t.id === 'pubTitle' || t.id === 'pubDesc' || t.id === 'pubTags') { const q = Object.assign({}, (ep() || {}).pub || {}); q[t.id === 'pubTitle' ? 'title' : t.id === 'pubDesc' ? 'description' : 'hashtags'] = t.value; patch({ pub: q }); return; } if (t.id === 'mtgFix') { S.mtgFix = t.value; return; } if (t.id === 'mixVoice') { S.mix.voice = Number(t.value); return; } if (t.id === 'mixClips') { S.mix.clips = Number(t.value); return; } if (t.id === 'mixMusic') { S.mix.music = Number(t.value); return; } if (t.dataset && t.dataset.vidfix != null) { (S.vidFix = S.vidFix || {})[t.dataset.vidfix] = t.value; return; } if (t.dataset && t.dataset.imgfix != null) { (S.imgFix = S.imgFix || {})[t.dataset.imgfix] = t.value; return; } const e = ep(); if (!e) return;
     if (t.id === 'epTitle') patch({ title: t.value });
     else if (t.id === 'epNotes') patch({ notes: t.value });
     else if (t.id === 'epIng') patch({ ingredients: t.value });

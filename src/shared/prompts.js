@@ -130,7 +130,7 @@
   const placeholder = (t) => /^(titre court|…|\.\.\.|ce qu'on voit.*|une ligne.*)$/i.test(String(t || '').trim());
   /** Isole la réponse : du DERNIER repère de format jusqu'à la fin (le texte peut venir de toute la page). */
   function cut(kind, text) {
-    const t = clean(text); const marks = { proposals: /=== *PROPOSITION *1\b/gi, hooks: /=== *HOOK *1\b/gi, storyboard: /(TITRE *:|=== *SC[ÈE]NE *1\b)/gi, clip: /=== *SC[ÈE]NE *\d+/gi }[kind];
+    const t = clean(text); const marks = { proposals: /=== *PROPOSITION *1\b/gi, hooks: /=== *HOOK *1\b/gi, storyboard: /(TITRE *:|=== *SC[ÈE]NE *1\b)/gi, clip: /=== *SC[ÈE]NE *\d+/gi, publish: /=== *PUBLICATION\b/gi }[kind];
     let out = t;
     if (marks) { let idx = -1, m; while ((m = marks.exec(t))) idx = m.index; if (idx >= 0) out = t.slice(idx); }
     return stripUi(out);
@@ -149,6 +149,7 @@
       if (kind === 'storyboard') { const r = parseStoryboard(text); if (r.clips.some(c => placeholder(c.title) || /^l'image de départ, en français/i.test(c.image))) return false; return r.clips.length >= (n || 1) && !!r.clips[r.clips.length - 1].grok && /audio/i.test(r.clips[r.clips.length - 1].grok); }
       if (kind === 'proposals') { const L = parseProposals(text); return L.length >= (n || 3) && L[L.length - 1].scenes.length >= 3 && !L.some(x => placeholder(x.title) || x.scenes.some(placeholder)); }
       if (kind === 'hooks') { const L = parseHooks(text); return L.length >= 3 && !!L[2].grok && !L.some(x => /^…$/.test(x.image) || placeholder(x.title)); }
+      if (kind === 'publish') { const r = parsePublish(text); return !!r.title && r.description.length >= 40 && (r.hashtags.match(/#/g) || []).length >= 5 && !/^…$/.test(r.title); }
       if (kind === 'vo') return Object.keys(parseShortVo(text)).length >= (n || 1);
       if (kind === 'clip') { const c = parseClip(text); return !!(c.image && c.grok) && !/^l'image de départ, en français/i.test(c.image) && !/^0–2s: …/.test(c.grok); }
     } catch (_) {}
@@ -395,6 +396,50 @@
     ].join('\n');
   }
 
+
+  /** Titre + description + hashtags, prêts à copier-coller sur TikTok, Instagram, Facebook. */
+  function publishPrompt(ep) {
+    const k = P_KIND(ep);
+    const story = (ep.clips || []).map((c, i) => (i + 1) + '. ' + (c.title || '') + ' — ' + (c.action || c.image || '')).join('\n');
+    return [
+      'Tu es le community manager du studio « Basil et Coco » (cuisine, deux personnages 3D : Basil l\'ours et Coco le raton laveur). ' + GENDER,
+      'Vidéo verticale « ' + (ep.title || '') + ' » (' + k.label + '). Résumé : ' + (ep.logline || ''),
+      story ? 'Les scènes :\n' + story : '',
+      'Écris la publication pour TikTok, Instagram Reels et Facebook, en FRANÇAIS :',
+      '- TITRE : une accroche de 40 à 70 caractères qui donne envie de regarder (curiosité, promesse ou petit drame), 1 ou 2 emojis maximum.',
+      '- DESCRIPTION : 3 à 5 lignes courtes. Ligne 1 = l\'accroche. Puis ce qu\'on va découvrir sans tout révéler. Termine par UNE question qui pousse à commenter (ex. un choix, un avis, « et toi, tu fais comment ? »), puis « Abonne-toi pour la suite 🍪 ».',
+      '- HASHTAGS : 12 à 15 hashtags, du plus large au plus précis (cuisine, recette, astuce, pâtisserie… + le sujet de la vidéo).',
+      '- COUVERTURE : le texte court (2 à 5 mots, en français) écrit en gros au milieu de l\'image de couverture : l\'astuce, le nom du plat ou une question qui intrigue.',
+      'Réponds en TEXTE, exactement dans ce format :',
+      '=== PUBLICATION',
+      'TITRE : …',
+      'DESCRIPTION : …',
+      'HASHTAGS : #… #… #…',
+      'COUVERTURE : …'
+    ].filter(Boolean).join('\n');
+  }
+  function parsePublish(text) {
+    const t = cut('publish', text); const g = (a, b) => { const m = t.match(new RegExp(a + '\\s*:\\s*([\\s\\S]*?)' + (b ? '(?=\\n\\s*' + b + '\\s*:|$)' : '$'), 'i')); return m ? m[1].trim() : ''; };
+    return { title: g('TITRE', 'DESCRIPTION').replace(/^["«]|["»]$/g, ''), description: g('DESCRIPTION', 'HASHTAGS'), hashtags: g('HASHTAGS', 'COUVERTURE').replace(/\s*\n\s*/g, ' '), cover: g('COUVERTURE', '').split('\n')[0].replace(/^["«]|["»]$/g, '').trim() };
+  }
+  /** Couverture de la vidéo (image 9:16 qui donne envie de cliquer, avec un court texte au milieu). */
+  function coverPrompt(ep, refs, hook) {
+    const c = (ep.clips || [])[0] || {}; const last = (ep.clips || []).slice(-1)[0] || {};
+    const by = {
+      astuce: 'C\'est une ASTUCE : montre CLAIREMENT l\'astuce ou son résultat (le problème en petit, la solution bien visible), Basil ou Coco qui la présente avec une expression de « incroyable ! ».',
+      recette: 'C\'est une RECETTE : montre le PLAT FINI en gros plan, appétissant, avec des textures qui font saliver (croustillant, fondant, coulant, vapeur, brillance), Basil et Coco gourmands derrière ou à côté.',
+      histoire: 'C\'est une HISTOIRE : montre la scène la plus forte, celle qui donne envie de savoir la suite (surprise, catastrophe, regard inquiet), sans révéler la fin.'
+    }[ep.kind] || 'Montre le moment le plus appétissant ou le plus surprenant de la vidéo.';
+    return [
+      'Génère l\'image de COUVERTURE d\'une vidéo TikTok / Reels intitulée « ' + (ep.title || '') + ' ».',
+      by,
+      'Elle doit donner envie de cliquer : couleurs vives et contrastées, sujet très lisible même en miniature, expressions marquées.',
+      'TEXTE au MILIEU de l\'image : ' + (hook ? '« ' + hook + ' »' : 'une accroche de 2 à 5 mots en français (ex. le nom de l\'astuce, du plat ou une question qui intrigue)') + ', en très grosses lettres blanches avec contour sombre épais, parfaitement lisibles, sans faute d\'orthographe.',
+      c.image ? 'Inspire-toi de ce moment : ' + String((ep.kind === 'recette' ? last.image : c.image) || '').trim() : '',
+      (refs && refs.length) ? 'Garde exactement Basil, Coco et la cuisine des images jointes.' : '',
+      'Basil et Coco sont deux garçons. Style 3D cinéma chaleureux. Format vertical 9:16. Le seul texte de l\'image est l\'accroche du milieu.'
+    ].filter(Boolean).join('\n');
+  }
   /** Lit le JSON d'une réponse ChatGPT (bloc de code ou texte brut). */
   function parseJson(text) {
     let t = String(text || '');
@@ -442,6 +487,6 @@
 
   const NO_SEARCH = 'IMPORTANT : ne fais AUCUNE recherche sur internet et n\'utilise aucun outil. Réponds tout de suite, directement, uniquement dans le format demandé, sans rien avant ni après.';
   const withNS = (f) => function () { return f.apply(null, arguments) + '\n\n' + NO_SEARCH; };
-  const api = { DURATIONS, durations, CLIP_SEC, CHARACTERS, GENDER, DECOR, STYLE, KINDS, DRAMAS, HOOKS, VOICES, TONES, hooksPrompt: withNS(hooksPrompt), INTENSITY, nClips, totalSec, tc, storyboardPrompt: withNS(storyboardPrompt), ideasPrompt: withNS(ideasPrompt), montagePrompt, clipRewritePrompt: withNS(clipRewritePrompt), reviewPrompt: withNS(reviewPrompt), imagePrompt, grokPrompt, parseJson, normClip, checkClip, parseBlocks, parseStoryboard, parseProposals, parseHooks, parseClip, complete, cut, stripUi, shortenVoPrompt: withNS(shortenVoPrompt), parseShortVo, voTooLong };
+  const api = { DURATIONS, durations, CLIP_SEC, CHARACTERS, GENDER, DECOR, STYLE, KINDS, DRAMAS, HOOKS, VOICES, TONES, hooksPrompt: withNS(hooksPrompt), INTENSITY, nClips, totalSec, tc, storyboardPrompt: withNS(storyboardPrompt), ideasPrompt: withNS(ideasPrompt), montagePrompt, publishPrompt: withNS(publishPrompt), parsePublish, coverPrompt, clipRewritePrompt: withNS(clipRewritePrompt), reviewPrompt: withNS(reviewPrompt), imagePrompt, grokPrompt, parseJson, normClip, checkClip, parseBlocks, parseStoryboard, parseProposals, parseHooks, parseClip, complete, cut, stripUi, shortenVoPrompt: withNS(shortenVoPrompt), parseShortVo, voTooLong };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.BCPrompts = api;
 })(typeof window !== 'undefined' ? window : globalThis);

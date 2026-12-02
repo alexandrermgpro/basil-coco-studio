@@ -377,3 +377,7 @@ input[type=range]{accent-color:var(--gold);width:100%}
 @keyframes abPulse{50%{box-shadow:0 0 0 5px rgba(243,192,79,.14)}}
 .ab-bar{flex-basis:100%;height:6px;border-radius:6px;background:rgba(255,255,255,.08);overflow:hidden}
 .ab-bar i{display:block;height:100%;background:linear-gradient(90deg,var(--basil),var(--gold));transition:width .8s}
+
+.pubgrid{display:grid;grid-template-columns:minmax(0,1fr) 240px;gap:22px;align-items:start}
+@media(max-width:900px){.pubgrid{grid-template-columns:1fr}}
+.pubf{width:100%;background:rgba(0,0,0,.3);border:1px solid var(--edge2);border-radius:12px;color:inherit;font:inherit;padding:10px 12px;resize:vertical}

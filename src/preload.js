@@ -7,7 +7,7 @@ contextBridge.exposeInMainWorld('bc', {
   open: call('shell:open'), show: call('shell:show'),
   list: call('ep:list'), create: call('ep:create'), save: call('ep:save'), remove: call('ep:remove'), media: call('ep:media'),
   sbPrompt: call('sb:prompt'), ask: call('sb:ask'),
-  genImages: call('img:generate'), genVideos: call('video:generate'), stopVideos: call('video:stop'), keepVideo: call('video:keep'), grabImage: call('img:grab'), keep: call('img:keep'), discard: call('img:discard'), importImage: call('img:import'),
+  genImages: call('img:generate'), genCover: call('cover:generate'), genVideos: call('video:generate'), stopVideos: call('video:stop'), keepVideo: call('video:keep'), grabImage: call('img:grab'), keep: call('img:keep'), discard: call('img:discard'), importImage: call('img:import'),
   gptPause: call('gpt:pause'), gptResume: call('gpt:resume'), gptStop: call('gpt:stop'), gptCancel: call('gpt:cancel'),
   dictate: call('dictate'), aiLogin: call('ai:login'), gptLastText: call('gpt:lastText'), gptUrl: call('gpt:url'), onAiLogin: on('ai:login-closed'),
   grokTarget: call('grok:target'), importClip: call('clip:import'), removeClip: call('clip:remove'),

@@ -250,6 +250,20 @@ function imageQueue(ep, indexes, { again = false, fix = '' } = {}) {
   }));
 }
 
+// Couverture : même mécanique que les images, dans l'emplacement 99
+function coverQueue(ep, { again = false, fix = '' } = {}) {
+  return [{
+    id: 'img-' + ep.id + '-99-' + Date.now().toString(36), label: 'Couverture · ' + (ep.title || ''), files: [], prompt: '', chatUrl: ep.imgChatUrl || '',
+    prepare: async () => {
+      const cur = store.find(ep.id) || ep; const r = store.refsFor(cur, 99); const hook = store.kept(cur, cur.kind === 'recette' ? Math.max(0, (cur.clips || []).length - 1) : 0);
+      if (hook) { r.files.push(hook); r.labels.push('une image de la vidéo'); }
+      const head = fix ? 'NOUVELLE DEMANDE — refais la couverture en corrigeant ceci : ' + fix + '\n\n' : again ? 'NOUVELLE DEMANDE — refais cette couverture, différente de la précédente.\n\n' : '';
+      return { files: r.files, prompt: head + P.coverPrompt(cur, r.labels, (cur.pub && cur.pub.cover) || '') };
+    },
+    slots: [{ epId: ep.id, i: 99 }], expectText: false, noFollowUp: true
+  }];
+}
+
 // ---------------------------------------------------------------- IPC
 function handle(ch, fn) { ipcMain.handle(ch, async (_e, ...a) => { try { return { ok: true, data: await fn(...a) }; } catch (e) { return { ok: false, error: e.message || String(e) }; } }); }
 
@@ -278,7 +292,7 @@ function registerIpc() {
     const montages = fs.existsSync(mdir) ? fs.readdirSync(mdir).filter(f => /\.mp4$/i.test(f)).map(f => path.join(mdir, f)) : [];
     const cdir = montCandDir(ep);
     const cands = fs.existsSync(cdir) ? fs.readdirSync(cdir).filter(f => /\.mp4$/i.test(f)).sort().map(f => path.join(cdir, f)) : [];
-    return { clips: out, montages, montageCand: cands.slice(-1)[0] || null, dir: ep._dir };
+    return { cover: { kept: store.kept(ep, 99), candidates: store.candidates(ep, 99) }, clips: out, montages, montageCand: cands.slice(-1)[0] || null, dir: ep._dir };
   });
 
   // Storyboard : écrit, réécrit ou relu par ChatGPT
@@ -289,6 +303,7 @@ function registerIpc() {
 
   // Images
   handle('img:generate', (wcId, epId, indexes, again, fix) => { const ep = store.find(epId); if (!ep) throw new Error('Épisode introuvable'); return startGpt(wcId, imageQueue(ep, indexes, { again, fix: String(fix || '').slice(0, 400) }), { startNewChat: !(gpt && gpt.state.running) }); });
+  handle('cover:generate', (wcId, epId, again, fix) => { const ep = store.find(epId); if (!ep) throw new Error('Épisode introuvable'); return startGpt(wcId, coverQueue(ep, { again, fix: String(fix || '').slice(0, 400) }), { startNewChat: !(gpt && gpt.state.running) }); });
   // Secours : prend la dernière image affichée dans ChatGPT et la met en prévisualisation de la scène
   handle('img:grab', async (wcId, epId, i) => {
     const wc = gptWc(wcId); const ep = store.find(epId); if (!ep) throw new Error('Épisode introuvable');
