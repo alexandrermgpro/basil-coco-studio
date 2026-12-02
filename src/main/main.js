@@ -270,7 +270,15 @@ function registerIpc() {
 
   handle('ai:login', (ai) => loginWindow(ai));
   // Secours : lit la dernière réponse de ChatGPT affichée dans le panneau
-  handle('gpt:lastText', (wcId) => gptWc(wcId).executeJavaScript(`(() => { const m = [...document.querySelectorAll('[data-message-author-role="assistant"]')]; const l = m[m.length - 1]; return l ? l.innerText : ''; })()`, true));
+  handle('gpt:lastText', (wcId) => gptWc(wcId).executeJavaScript(`(() => {
+    // 1) le dernier bloc de code (ChatGPT y met le JSON) ; 2) sinon le dernier message de ChatGPT ; 3) sinon la fin de la page
+    const root = document.querySelector('main') || document.body;
+    const pres = [...root.querySelectorAll('pre')]; const lp = pres[pres.length - 1];
+    if (lp && /[{]/.test(lp.textContent || '')) return (lp.querySelector('code') || lp).textContent;
+    const m = [...root.querySelectorAll('[data-message-author-role="assistant"], [data-turn="assistant"], .agent-turn')]; const l = m[m.length - 1];
+    if (l) return l.innerText;
+    return (root.innerText || '').slice(-20000);
+  })()`, true));
 
   // Grok
   handle('grok:target', (t) => { grokTarget = t; return t; });
@@ -304,12 +312,13 @@ function registerIpc() {
     const ep = store.find(epId); if (!ep) throw new Error('Épisode introuvable');
     const clips = []; const n = (ep.clips || []).length;
     for (let i = 0; i < n; i++) { const c = store.clip(ep, i); if (!c) throw new Error('Il manque le clip ' + (i + 1)); clips.push(c); }
-    const files = clips.concat(opts && opts.music ? [opts.music] : []);
+    const vos = ep.voiceOver ? clips.map((_, i) => store.vo(ep, i)).filter(Boolean) : [];
+    const files = clips.concat(opts && opts.music ? [opts.music] : []).concat(vos);
     send('montage:step', { epId, step: 'Envoi des ' + n + ' clips à ChatGPT…' });
     const id = 'mtg-' + Date.now().toString(36);
     const text = await new Promise((resolve, reject) => {
       textWaiters.set(id, { resolve, reject });
-      try { startGpt(wcId, [{ id, label: 'Montage · ' + (ep.title || ''), files, prompt: P.montagePrompt(ep, n, { music: !!(opts && opts.music) }), slots: [], expectText: true, newChat: true }], { startNewChat: true }); }
+      try { startGpt(wcId, [{ id, label: 'Montage · ' + (ep.title || ''), files, prompt: P.montagePrompt(ep, n, { music: !!(opts && opts.music), voices: vos.length ? clips.map((_, i) => store.vo(ep, i) ? i : -1).filter(i => i >= 0) : [] }), slots: [], expectText: true, newChat: true }], { startNewChat: true }); }
       catch (e) { textWaiters.delete(id); reject(e); }
     });
     send('montage:step', { epId, step: 'ChatGPT a répondu, récupération du fichier…' });
@@ -321,6 +330,13 @@ function registerIpc() {
   });
 
   // Voix off
+  // Voix faite ailleurs (ElevenLabs…) : importer un fichier pour un clip
+  handle('vo:import', async (epId, i) => {
+    const r = await dialog.showOpenDialog(win, { title: 'Voix off du clip ' + (i + 1), filters: [{ name: 'Audio', extensions: ['mp3', 'wav', 'm4a', 'aac', 'ogg'] }], properties: ['openFile'] });
+    if (r.canceled || !r.filePaths[0]) return null;
+    const ep = store.find(epId); const out = store.voPath(ep, i); fs.mkdirSync(path.dirname(out), { recursive: true });
+    await montage.toWav(r.filePaths[0], out); return out;
+  });
   handle('vo:save', (epId, i, data) => { const ep = store.find(epId); if (!ep) throw new Error('Épisode introuvable'); return store.setVo(ep, i, Buffer.from(data)); });
   handle('studio:get', () => store.studio());
   handle('studio:set', (patch) => store.setStudio(patch));

@@ -56,13 +56,17 @@
         if (done) return;
         const txt = await bc.gptLastText(id).catch(() => '');
         let ok = false; try { P.parseJson(txt); ok = true; } catch (_) {}
-        if (ok && txt !== base && txt === prev && Date.now() - t0 > 8000) return resolve(txt);
-        prev = txt; setTimeout(tick, 4000);
+        if (ok && txt !== base && txt === prev && Date.now() - t0 > 5000) return resolve(txt);
+        prev = txt; setTimeout(tick, 2500);
       };
-      setTimeout(tick, 6000);
+      setTimeout(tick, 4000);
     });
-    try { return await Promise.race([bc.ask(id, prompt, label), watch]); }
-    finally { done = true; }
+    try {
+      const r = await Promise.race([bc.ask(id, prompt, label).then(x => ({ x, eng: true })), watch.then(x => ({ x, eng: false }))]);
+      // Réponse trouvée par la surveillance : on libère ChatGPT (sinon le moteur continue d'attendre)
+      if (!r.eng && S.gpt && S.gpt.running && (S.gpt.total || 1) <= 1) bc.gptStop().catch(() => {});
+      return r.x;
+    } finally { done = true; }
   }
 
   // ------------------------------------------------------------------ rendu général
@@ -315,7 +319,7 @@
         '<div class="voices">' + male.map(([k, v]) => '<button class="voice' + (voiceOf() === k ? ' on' : '') + '" data-voice="' + k + '"><b>' + esc(v.label) + (v.best ? ' ⭐' : '') + '</b><span class="tiny muted">' + esc(v.who) + '</span></button>').join('') + '</div>' +
         '<div class="row"><label class="f" style="width:260px">Vitesse : ' + speedOf().toFixed(2) + '×<input type="range" id="voSpeed" min="0.85" max="1.2" step="0.05" value="' + speedOf() + '"></label></div>' +
         '<div class="col" style="gap:8px">' + clips.map((c, i) => { const m = (S.media && S.media.clips[i]) || {}; const dur = (e.voDur || {})[i];
-          return '<div class="vo-row"><span class="n">' + (i * P.CLIP_SEC) + 's</span><span class="small">' + (c.vo ? '« ' + esc(c.vo) + ' »' : '<span class="muted">Pas de phrase (storyboard)</span>') + (dur ? ' <span class="pill ' + (dur > 5.8 ? 'bad' : 'ok') + '">' + dur + ' s</span>' : '') + '</span><span class="row">' + (m.vo ? '<span class="pill ok">✓</span>' : '') + '<button class="btn sm" data-vo="' + i + '">' + (S.busy['vo' + i] ? '<span class="spin"></span>' : '▶ ' + (m.vo ? 'Refaire' : 'Générer')) + '</button></span></div>'; }).join('') + '</div></div>';
+          return '<div class="vo-row"><span class="n">' + (i * P.CLIP_SEC) + 's</span><span class="small">' + (c.vo ? '« ' + esc(c.vo) + ' »' : '<span class="muted">Pas de phrase (storyboard)</span>') + (dur ? ' <span class="pill ' + (dur > 5.8 ? 'bad' : 'ok') + '">' + dur + ' s</span>' : '') + '</span><span class="row">' + (m.vo ? '<span class="pill ok">✓</span>' : '') + '<button class="btn sm" data-vo="' + i + '">' + (S.busy['vo' + i] ? '<span class="spin"></span>' : '▶ ' + (m.vo ? 'Refaire' : 'Générer')) + '</button><button class="btn sm ghost" data-impvo="' + i + '" title="Importer un fichier audio (ElevenLabs…)">📥 Importer</button></span></div>'; }).join('') + '</div><p class="tiny muted">Voix faite sur ElevenLabs ? Télécharge un fichier par phrase et importe-le sur la bonne ligne : il est calé tout seul au montage.</p></div>';
     }
     if (last) h += '<div class="glass pad" style="margin-top:18px"><div class="player"><video src="' + src(last) + '" controls></video><div class="col"><div class="kicker">Résultat</div><h2>' + esc(last.split(/[\\/]/).pop()) + '</h2><p class="muted">Rangée dans le dossier « montage » de l\'épisode, donc aussi dans le Drive.</p><div class="row"><button class="btn" data-showfile="' + esc(last) + '">📂 Ouvrir le dossier</button></div></div></div></div>';
     return h;
@@ -370,7 +374,7 @@
   }
 
   document.addEventListener('click', async (ev) => {
-    const t = ev.target.closest('[data-go],[data-open],[data-act],[data-sel],[data-kind],[data-drama],[data-tone],[data-int],[data-n],[data-idea],[data-hook],[data-vo],[data-voice],[data-pickhook],[data-quick],[data-keep],[data-del],[data-regen],[data-imp],[data-cpimg],[data-zoom],[data-target],[data-cpgrok],[data-impclip],[data-delclip],[data-showimg],[data-libadd],[data-librm],[data-cancel],[data-showfile],[data-ai]');
+    const t = ev.target.closest('[data-go],[data-open],[data-act],[data-sel],[data-kind],[data-drama],[data-tone],[data-int],[data-n],[data-idea],[data-hook],[data-vo],[data-impvo],[data-voice],[data-pickhook],[data-quick],[data-keep],[data-del],[data-regen],[data-imp],[data-cpimg],[data-zoom],[data-target],[data-cpgrok],[data-impclip],[data-delclip],[data-showimg],[data-libadd],[data-librm],[data-cancel],[data-showfile],[data-ai]');
     if (!t || t.closest('.modal')) return;
     const d = t.dataset; const e = ep();
     try {
@@ -385,6 +389,7 @@
       if (d.n) { patch({ nClips: Number(d.n) }); return soft(); }
       if (d.idea != null) { const n = Number(d.idea); const x = e.ideas[n]; patch({ ideaPick: n, drama: P.DRAMAS[x.drama] ? x.drama : 'auto', hook: P.HOOKS[x.hookType] ? x.hookType : 'auto', tone: P.TONES[x.tone] ? x.tone : e.tone, notes: 'Idée : ' + x.title + '\nHook (0–2 s) : ' + x.hook + '\nDrama : ' + x.pitch }); toast('Idée choisie : « Écrire le storyboard » ✨'); return soft(); }
       if (d.hook) { patch({ hook: d.hook }); return soft(); }
+      if (d.impvo != null) { const f = await bc.importVo(e.id, Number(d.impvo)); if (f) { await loadMedia(); toast('Voix du clip ' + (Number(d.impvo) + 1) + ' importée ✓'); soft(); } return; }
       if (d.vo != null) return speakClip(Number(d.vo), true);
       if (d.voice) { S.studio = await bc.setStudio({ voice: d.voice }); soft(); return previewVoice(d.voice); }
       if (d.quick) { $('#rwInstr').value = d.quick; return rewrite(); }

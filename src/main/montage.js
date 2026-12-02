@@ -75,4 +75,7 @@ async function assemble({ clips, out, music, voices, musicVolume = 0.35, onStep 
   }
 }
 
-module.exports = { assemble, probe, ffmpegPath };
+/** Convertit n'importe quel fichier audio (mp3 d'ElevenLabs…) en WAV pour le montage. */
+async function toWav(src, out) { await run(['-i', src, '-ac', '2', '-ar', '48000', out]); return out; }
+
+module.exports = { assemble, probe, ffmpegPath, toWav };

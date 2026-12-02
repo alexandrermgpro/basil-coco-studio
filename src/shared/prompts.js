@@ -252,10 +252,11 @@
     return [
       'Monte une vidéo à partir des ' + n + ' clips joints (« ' + (ep.title || 'Basil et Coco') + ' »). Utilise ton outil de code (Python + FFmpeg) et fais-le directement, sans me poser de question :',
       '1. Garde les clips EXACTEMENT dans l\'ordre où ils sont joints (clip 1, clip 2…), sans en couper le début ni la fin.',
-      '2. Format vertical 1080×1920, 30 images/s, H.264 + AAC, compatible TikTok.',
+      '2. EXPORT OBLIGATOIRE EN 1080p : vertical 1080×1920 (même si les clips sont en 720p, mets-les à l\'échelle en 1080×1920), 30 images/s, H.264 de bonne qualité (CRF 18 ou mieux) + AAC, compatible TikTok. Vérifie la résolution du fichier final avant de me le donner.',
       '3. Coupes franches entre les clips (pas de fondu), son des clips conservé.',
+      (opts.voices && opts.voices.length) ? '4 bis. VOIX OFF : après les clips' + (opts.music ? ' et la musique' : '') + ', les fichiers audio joints suivants sont la voix off, un par clip, dans l\'ordre : ' + opts.voices.map(i => 'clip ' + (i + 1) + ' → démarre à ' + (i * CLIP_SEC + 0.25).toFixed(2) + ' s').join(', ') + '. Place chaque voix à son instant, à plein volume, et baisse le son des clips à environ 55 %' + (opts.music ? ' et la musique à environ 18 %' : '') + ' pour que la voix soit bien claire.' : '',
       opts.music ? '4. Le fichier audio joint est la musique : mixe-la sous le son des clips à environ 35 % du volume, avec un fondu de sortie de 1,5 s à la fin.' : '4. Pas de musique.',
-      '5. Donne-moi le fichier final en LIEN DE TÉLÉCHARGEMENT (nom : ' + String(ep.title || 'montage').replace(/[^\w\- ]/g, '') + '.mp4), avec sa durée.'
+      '5. Donne-moi le fichier final en 1080×1920 en LIEN DE TÉLÉCHARGEMENT (nom : ' + String(ep.title || 'montage').replace(/[^\w\- ]/g, '') + '.mp4), avec sa durée.'
     ].join('\n');
   }
 
@@ -304,6 +305,8 @@
     return warn;
   }
 
-  const api = { CLIP_SEC, CHARACTERS, GENDER, DECOR, STYLE, KINDS, DRAMAS, HOOKS, VOICES, TONES, hooksPrompt, INTENSITY, nClips, totalSec, tc, storyboardPrompt, ideasPrompt, montagePrompt, clipRewritePrompt, reviewPrompt, imagePrompt, grokPrompt, parseJson, normClip, checkClip };
+  const NO_SEARCH = 'IMPORTANT : ne fais AUCUNE recherche sur internet et n\'utilise aucun outil. Réponds tout de suite, directement, avec uniquement le bloc de code JSON demandé.';
+  const withNS = (f) => function () { return f.apply(null, arguments) + '\n\n' + NO_SEARCH; };
+  const api = { CLIP_SEC, CHARACTERS, GENDER, DECOR, STYLE, KINDS, DRAMAS, HOOKS, VOICES, TONES, hooksPrompt: withNS(hooksPrompt), INTENSITY, nClips, totalSec, tc, storyboardPrompt: withNS(storyboardPrompt), ideasPrompt: withNS(ideasPrompt), montagePrompt, clipRewritePrompt: withNS(clipRewritePrompt), reviewPrompt: withNS(reviewPrompt), imagePrompt, grokPrompt, parseJson, normClip, checkClip };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.BCPrompts = api;
 })(typeof window !== 'undefined' ? window : globalThis);

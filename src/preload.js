@@ -12,7 +12,7 @@ contextBridge.exposeInMainWorld('bc', {
   aiLogin: call('ai:login'), gptLastText: call('gpt:lastText'), onAiLogin: on('ai:login-closed'),
   grokTarget: call('grok:target'), importClip: call('clip:import'), removeClip: call('clip:remove'),
   pickMusic: call('montage:music'), runMontage: call('montage:run'), gptMontage: call('montage:chatgpt'),
-  saveVo: call('vo:save'), studio: call('studio:get'), setStudio: call('studio:set'),
+  saveVo: call('vo:save'), importVo: call('vo:import'), studio: call('studio:get'), setStudio: call('studio:set'),
   lib: call('lib:list'), libAdd: call('lib:add'), libRemove: call('lib:remove'),
   installUpdate: () => ipcRenderer.invoke('update:install'), updateState: () => ipcRenderer.invoke('update:state'), checkUpdate: () => ipcRenderer.invoke('update:check'),
   onGpt: on('gpt:progress'), onGptDone: on('gpt:done'), onImage: on('images:new'), onGrokDownload: on('grok:download'),
