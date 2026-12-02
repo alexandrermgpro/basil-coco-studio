@@ -305,7 +305,7 @@
 
   /** Idées de vidéos (pour être aiguillé) : chaque idée = un hook qui tabasse. */
   /** Propositions écrites : 3 histoires (ou 3 astuces), scène par scène, à partir de la recette. */
-  function ideasPrompt(ep, seen) {
+  function ideasPrompt(ep, seen, refine, prev) {
     const N = nClips(ep), kind = KINDS[ep.kind] || KINDS.recette, astuce = ep.kind === 'astuce';
     const drama = DRAMAS[ep.drama] || DRAMAS.auto;
     const rec = [ep.ingredients ? 'Ingrédients : ' + ep.ingredients.split('\n').join(' ; ') : '', ep.steps ? (astuce ? 'L\'astuce : ' : 'Étapes / idée : ') + ep.steps.split('\n').join(' ; ') : ''].filter(Boolean).join('\n');
@@ -322,7 +322,9 @@
         ? 'Propose 3 façons DIFFÉRENTES de raconter cette astuce, simples et droit au but. Le HOOK expose le problème que tout le monde connaît (ex. « Ta mayonnaise tranche ? Basil a une astuce pour toi »), puis l\'astuce, la démonstration et le résultat. Coco donne les astuces de pâtisserie, Basil les astuces de cuisine en général.'
         : 'Propose 3 HISTOIRES DIFFÉRENTES tirées de CETTE recette (ses ingrédients, ses vrais pièges, les personnalités de Basil et Coco) : une réaliste et facile à tourner, une drôle et folle, une à suspense. Le drama éclate dès la 1re seconde, relance à 2–3 s (là où les gens zappent), et se résout en montrant le bon geste de la recette.',
       'Chaque scène tient en UNE ligne courte et concrète (ce qu\'on voit).',
-      seen && seen.length ? 'Évite ces idées déjà proposées : ' + seen.join(' ; ') : '',
+      refine ? '' : (seen && seen.length ? 'Évite ces idées déjà proposées : ' + seen.join(' ; ') : ''),
+      refine && prev && prev.length ? '\nTes propositions précédentes :\n' + prev.map((x, i) => (i + 1) + '. ' + x.title + ' — hook : ' + x.hook + ' — scènes : ' + (x.scenes || []).join(' / ')).join('\n') : '',
+      refine ? '\nNOUVELLE CONSIGNE DE L\'ÉQUIPE (PRIORITAIRE, à respecter dans les 3 nouvelles propositions) : ' + refine : '',
       '',
       'Réponds en TEXTE (pas de JSON), exactement dans ce format, 3 fois :',
       '=== PROPOSITION 1 : titre court',

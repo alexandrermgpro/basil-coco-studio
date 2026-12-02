@@ -341,3 +341,4 @@ input[type=range]{accent-color:var(--gold);width:100%}
 .epdel{position:absolute;top:10px;right:10px;z-index:3;width:32px;height:32px;border-radius:50%;border:1px solid var(--edge2);background:rgba(10,13,11,.75);color:var(--muted);cursor:pointer;font-weight:900;opacity:0;transition:.2s var(--ease)}
 .epcard:hover .epdel{opacity:1}.epdel:hover{background:var(--coco-d);color:#fff;border-color:transparent;transform:scale(1.1)}
 #micBtn{position:fixed;z-index:70;width:32px;height:32px;border-radius:50%;border:0;cursor:pointer;font-size:15px;background:linear-gradient(135deg,#ffe08a,var(--gold) 55%,#f08a24);box-shadow:0 6px 16px -4px rgba(243,150,40,.7);transition:transform .2s}#micBtn:hover{transform:scale(1.12)}
+.refine{display:flex;align-items:center;gap:10px;padding:8px 8px 8px 14px;border-radius:999px;background:rgba(0,0,0,.28);border:1px solid rgba(243,192,79,.35)}.refine input{flex:1;border:0!important;background:none!important;box-shadow:none!important}

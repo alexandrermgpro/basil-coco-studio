@@ -239,6 +239,7 @@
     if (!L.length && !S.busy.ideas) return '';
     return '<div class="glass pad col" style="margin-top:18px"><div class="row" style="justify-content:space-between"><div><h3>2 · Choisis une proposition</h3><p class="small muted">Chaque proposition raconte la vidéo scène par scène. Clique « Choisir » : ChatGPT écrit alors tous les prompts à partir de celle-ci.</p></div><div class="row"><button class="btn" data-act="ideas"' + (S.busy.ideas ? ' disabled' : '') + '>' + (S.busy.ideas ? '<span class="spin"></span> ChatGPT écrit…' : '💡 3 autres') + '</button>' + (L.length ? '<button class="btn ghost sm" data-act="ideasClear">Effacer</button>' : '') + '</div></div>' +
       (S.busy.ideas && !L.length ? '<div class="ideas">' + [0, 1, 2].map(() => '<div class="tile run" style="aspect-ratio:auto;min-height:260px"><div class="bars"><i></i><i></i><i></i></div></div>').join('') + '</div>' :
+      '<div class="refine"><span>🎯</span><input type="text" id="refineTxt" placeholder="Affiner : ex. combine les deux, rouler le citron sur le plan de travail PUIS 15 s au micro-ondes" value="' + esc(S.refine || '') + '"><button class="btn gold" data-act="refine"' + (S.busy.ideas ? ' disabled' : '') + '>' + (S.busy.ideas ? '<span class="spin"></span>' : '↻') + ' 3 nouvelles propositions</button></div>' +
       '<div class="ideas">' + L.map((x, i) => { const on = e.ideaPick === i; const dr = P.DRAMAS[x.drama];
         return '<div class="idea tilt' + (on ? ' on' : '') + '" style="animation-delay:' + (i * 60) + 'ms">' + (dr && !astuce ? '<div class="row" style="gap:6px"><span class="pill drama">' + dr.icon + ' ' + esc(dr.label) + '</span></div>' : '') +
           '<b>' + esc(x.title) + '</b><span class="hk">🎬 Hook : ' + esc(x.hook) + '</span>' +
@@ -467,6 +468,13 @@
         }
         case 'voAll': return speakAll();
         case 'validateImgs': patch({ imgValidated: true }, true); S.view = 'videos'; await loadMedia(); toast('Images validées ✓ · place aux vidéos'); return render();
+        case 'refine': {
+          const r = ($('#refineTxt') || {}).value || ''; if (!r.trim()) return toast('Écris ce que tu veux changer');
+          if (S.busy.ideas) return; S.refine = r; S.busy.ideas = true; soft();
+          try { const L = P.parseProposals(await ask(P.ideasPrompt(e, [], r.trim(), e.ideas || []), 'Propositions affinées', 'proposals', 3)).slice(0, 3); if (!L.length) throw new Error('Aucune proposition dans la réponse'); patch({ ideas: L, ideaPick: null, notes: ((e.notes || '') + (e.notes ? '\n' : '') + r.trim()).slice(-600) }, true); S.refine = ''; }
+          catch (x) { err(x); }
+          S.busy.ideas = false; return soft();
+        }
         case 'rescue': return rescue();
         case 'stopAll': return stopAll();
         case 'ideasClear': patch({ ideas: [], ideaPick: null }); return soft();
@@ -620,7 +628,7 @@
 
   // saisie : enregistrement automatique
   document.addEventListener('input', (ev) => {
-    const t = ev.target; const e = ep(); if (!e) return;
+    const t = ev.target; if (t.id === 'refineTxt') { S.refine = t.value; return; } const e = ep(); if (!e) return;
     if (t.id === 'epTitle') patch({ title: t.value });
     else if (t.id === 'epNotes') patch({ notes: t.value });
     else if (t.id === 'epIng') patch({ ingredients: t.value });
