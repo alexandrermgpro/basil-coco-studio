@@ -434,11 +434,11 @@
       'Génère l\'image de COUVERTURE d\'une vidéo TikTok / Reels intitulée « ' + (ep.title || '') + ' ».',
       by,
       'Elle doit donner envie de cliquer : couleurs vives et contrastées, sujet très lisible même en miniature, expressions marquées.',
-      'TEXTE au MILIEU de l\'image : ' + (hook ? '« ' + hook + ' »' : 'une accroche de 2 à 5 mots, EN ANGLAIS') + '. Le texte doit être EN ANGLAIS (jamais en français), en TRÈS TRÈS GROSSES lettres majuscules qui occupent presque toute la largeur de l\'image, blanches ou jaune vif avec un contour sombre épais et une ombre, parfaitement lisibles même en miniature sur un téléphone, sans aucune faute d\'orthographe, et qui donnent envie de cliquer.',
-      'On doit comprendre au premier coup d\'oeil le type de vidéo (' + ({ astuce: 'une ASTUCE / un hack : ajoute une petite pastille « HACK » ou « TIP » en haut', recette: 'une RECETTE : ajoute une petite pastille « RECIPE » en haut', histoire: 'une HISTOIRE : ajoute une petite pastille « STORY » en haut' }[ep.kind] || 'une vidéo de cuisine') + ').',
+      'TEXTE PRINCIPAL au MILIEU de l\'image : ' + (hook ? '« ' + hook + ' »' : 'une accroche de 2 à 5 mots, EN ANGLAIS') + '. EN ANGLAIS (jamais en français), en TRÈS GROSSES lettres majuscules 3D, immersives, en relief, qui occupent presque toute la largeur, aux couleurs vives et appétissantes en accord avec le sujet de la vidéo (ex. jaune citron pour un citron), avec contour sombre épais et ombre, parfaitement lisibles même en miniature sur un téléphone, sans aucune faute d\'orthographe, et qui donnent envie de cliquer.',
+      'PETIT TEXTE EN HAUT de l\'image (nettement plus petit que le texte principal, dans une pastille ou bandeau) : « ' + ({ astuce: 'KITCHEN HACK', recette: 'RECIPE', histoire: 'STORY' }[ep.kind] || 'COOKING') + ' », pour qu\'on sache tout de suite de quel type de vidéo il s\'agit.',
       c.image ? 'Inspire-toi de ce moment : ' + String((ep.kind === 'recette' ? last.image : c.image) || '').trim() : '',
       (refs && refs.length) ? 'Garde exactement Basil, Coco et la cuisine des images jointes.' : '',
-      'Basil et Coco sont deux garçons. Style 3D cinéma chaleureux. Format vertical 9:16. Les seuls textes de l\'image sont l\'accroche du milieu et la petite pastille en anglais.'
+      'Basil et Coco sont deux garçons. Style 3D cinéma chaleureux. Format vertical 9:16. Les seuls textes de l\'image sont l\'accroche du milieu et le petit texte du haut, tous deux en anglais.'
     ].filter(Boolean).join('\n');
   }
   /** Lit le JSON d'une réponse ChatGPT (bloc de code ou texte brut). */
