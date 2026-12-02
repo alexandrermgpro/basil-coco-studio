@@ -1,6 +1,6 @@
 {
   "name": "basil-coco-studio",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Basil et Coco Studio : storyboard, images ChatGPT, vidéos Grok Imagine et montage, sans API",
   "main": "src/main/main.js",
   "author": "Alexandre",
@@ -53,7 +53,8 @@
       "artifactName": "Basil-et-Coco-Studio-Setup-${version}.${ext}",
       "installerIcon": "assets/icon.ico",
       "uninstallerIcon": "assets/icon.ico",
-      "installerHeaderIcon": "assets/icon.ico"
+      "installerHeaderIcon": "assets/icon.ico",
+      "runAfterFinish": true
     },
     "publish": [
       {

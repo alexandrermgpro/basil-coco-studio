@@ -75,7 +75,7 @@
       (e ? '<button class="epchip" data-go="episodes"><small>' + esc(tag(e)) + ' · ' + esc((P.KINDS[e.kind] || {}).label || '') + '</small><b>' + esc(e.title || 'Sans titre') + '</b></button>' : '') +
       TABS.map(t => '<button class="tab' + (S.view === t.k ? ' on' : '') + '" data-go="' + t.k + '"><span class="ic">' + t.ic + '</span><span>' + t.t + (t.sub ? '<br><span class="tiny muted" style="font-weight:600">' + t.sub + '</span>' : '') + '</span>' + (count[t.k] ? '<span class="n' + (ok[t.k] ? ' ok' : '') + '">' + count[t.k] + '</span>' : '') + '</button>').join('') +
       '<div class="sp"></div>' +
-      (S.update ? '<div class="upd">' + (S.update.state === 'ready' ? '✨ <b>Mise à jour ' + esc(S.update.version) + ' prête</b><br><button class="btn sm green" data-act="installUpdate" style="margin-top:8px">Redémarrer</button>' : '⬇️ Mise à jour ' + esc(S.update.version) + ' en téléchargement…') + '</div>' : '') +
+      (S.update ? '<div class="upd">' + (S.update.state === 'ready' ? '✨ <b>Mise à jour ' + esc(S.update.version) + ' prête</b><br><button class="btn sm green" data-act="installUpdate" style="margin-top:8px">Redémarrer et mettre à jour</button>' : '⬇️ Mise à jour ' + esc(S.update.version) + ' en téléchargement…' + (S.update.pct ? ' ' + S.update.pct + ' %' : '')) + '</div>' : '') +
       '<div class="foot">v' + esc(S.info.version || '') + ' · ' + (bc.isApp ? 'Appli Windows' : 'Aperçu') + '</div>';
   }
   const tag = (e) => (e.kind === 'histoire' ? 'Hist' : e.kind === 'astuce' ? 'Astuce' : 'Ep') + (e.num || '');
@@ -297,7 +297,7 @@
       '<div class="glass pad col"><h3>📁 Dossier partagé</h3><p class="small muted">Tout est rangé ici : épisodes, images, clips, montages. Mets-le dans <b>Google Drive pour ordinateur</b> (mode « flux » pour ne presque rien garder sur le PC) et partage-le avec ton pote : vous travaillez sur les mêmes épisodes, chacun de son côté, même si l\'autre a fermé l\'appli.</p>' +
       '<div class="row"><code style="background:rgba(0,0,0,.3);padding:8px 12px;border-radius:10px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis">' + esc(S.info.root || '') + '</code><button class="btn" data-act="pickRoot">Changer</button><button class="btn ghost" data-act="openRoot">Ouvrir</button></div></div>' +
       '<div class="glass pad col"><h3>🤖 Rythme de ChatGPT</h3><p class="small muted">Pause entre deux demandes, pour rester naturel et éviter les limites.</p><div class="row"><label class="f" style="width:160px">Minimum (s)<input type="number" min="2" id="pMin" value="' + esc(st.pauseMin || 8) + '"></label><label class="f" style="width:160px">Maximum (s)<input type="number" min="2" id="pMax" value="' + esc(st.pauseMax || 20) + '"></label></div></div>' +
-      '<div class="glass pad col"><h3>✨ Mises à jour</h3><p class="small muted">L\'appli vérifie toute seule. Quand une nouvelle version est prête, un bouton « Redémarrer » apparaît en bas à gauche.</p></div></div>';
+      '<div class="glass pad col"><h3>✨ Mises à jour</h3><p class="small muted">L\'appli vérifie toute seule (au démarrage puis toutes les 30 min) et télécharge en arrière-plan. Quand c\'est prêt, un bouton apparaît en bas à gauche : un clic, l\'appli se ferme, se met à jour sans rien demander et se relance.</p><div class="row"><span class="pill">Version ' + esc(S.info.version || '') + '</span><button class="btn sm" data-act="checkUpdate">Vérifier maintenant</button></div></div></div>';
   }
 
   // ------------------------------------------------------------------ après rendu : effets
@@ -417,7 +417,8 @@
         }
         case 'pickRoot': { const r = await bc.pickRoot(); if (r) { S.info = await bc.info(); await loadEps(); toast('Dossier changé ✓'); soft(); } return; }
         case 'openRoot': return bc.open(S.info.root);
-        case 'installUpdate': return bc.installUpdate();
+        case 'installUpdate': toast('Mise à jour en cours, l\'appli va se relancer…'); return bc.installUpdate();
+        case 'checkUpdate': { const r = bc.checkUpdate ? await bc.checkUpdate() : null; if (r && r.dev) return toast('Version de développement : pas de mise à jour automatique'); if (r && r.error) return toast('⚠️ ' + r.error); return toast(r && r.version && r.version !== S.info.version ? 'Version ' + r.version + ' trouvée : téléchargement…' : 'Tu as la dernière version ✓'); }
       }
     } catch (x) { err(x); }
   });
@@ -563,7 +564,7 @@
   async function boot() {
     particles();
     const t0 = Date.now();
-    try { S.info = await bc.info(); S.studio = await bc.studio().catch(() => ({})); await loadEps(); await loadLib(); await loadMedia(); } catch (x) { err(x); }
+    try { S.update = bc.updateState ? await bc.updateState().catch(() => null) : null; S.info = await bc.info(); S.studio = await bc.studio().catch(() => ({})); await loadEps(); await loadLib(); await loadMedia(); } catch (x) { err(x); }
     S.thumbs = {};
     for (const e of S.eps.slice(0, 24)) { try { const m = await bc.media(e.id); const f = m.clips.find(c => c.kept); if (f) S.thumbs[e.id] = f.kept; } catch (_) {} }
     buildDock();

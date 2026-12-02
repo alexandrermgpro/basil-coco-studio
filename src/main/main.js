@@ -323,17 +323,26 @@ function pollShared() {
   }, 5000);
 }
 
+// Mises à jour : téléchargées en arrière-plan, puis installées EN SILENCE (aucune fenêtre d'installateur)
+// et l'appli redémarre toute seule.
+let lastUpdate = null;
 function setupUpdater() {
-  if (!app.isPackaged) return;
+  ipcMain.handle('update:state', () => lastUpdate);
+  if (!app.isPackaged) { ipcMain.handle('update:install', () => null); ipcMain.handle('update:check', () => ({ dev: true })); return; }
   try {
     const { autoUpdater } = require('electron-updater');
     autoUpdater.autoDownload = true;
-    autoUpdater.on('update-available', (i) => send('update', { state: 'download', version: i.version }));
-    autoUpdater.on('update-downloaded', (i) => send('update', { state: 'ready', version: i.version }));
+    autoUpdater.autoInstallOnAppQuit = true;
+    const tell = (u) => { lastUpdate = u; send('update', u); };
+    autoUpdater.on('update-available', (i) => tell({ state: 'download', version: i.version }));
+    autoUpdater.on('download-progress', (p) => { if (lastUpdate && lastUpdate.state === 'download') tell({ state: 'download', version: lastUpdate.version, pct: Math.round(p.percent || 0) }); });
+    autoUpdater.on('update-downloaded', (i) => tell({ state: 'ready', version: i.version }));
     autoUpdater.on('error', () => {});
-    ipcMain.handle('update:install', () => autoUpdater.quitAndInstall());
+    // true, true = installation silencieuse + relance automatique de l'appli
+    ipcMain.handle('update:install', () => { setImmediate(() => autoUpdater.quitAndInstall(true, true)); return true; });
+    ipcMain.handle('update:check', () => autoUpdater.checkForUpdates().then(r => ({ version: r && r.updateInfo && r.updateInfo.version })).catch(e => ({ error: e.message })));
     autoUpdater.checkForUpdates().catch(() => {});
-    setInterval(() => autoUpdater.checkForUpdates().catch(() => {}), 60 * 60 * 1000);
+    setInterval(() => autoUpdater.checkForUpdates().catch(() => {}), 30 * 60 * 1000);
   } catch (_) {}
 }
 

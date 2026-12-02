@@ -13,7 +13,7 @@ contextBridge.exposeInMainWorld('bc', {
   pickMusic: call('montage:music'), runMontage: call('montage:run'), gptMontage: call('montage:chatgpt'),
   saveVo: call('vo:save'), studio: call('studio:get'), setStudio: call('studio:set'),
   lib: call('lib:list'), libAdd: call('lib:add'), libRemove: call('lib:remove'),
-  installUpdate: () => ipcRenderer.invoke('update:install'),
+  installUpdate: () => ipcRenderer.invoke('update:install'), updateState: () => ipcRenderer.invoke('update:state'), checkUpdate: () => ipcRenderer.invoke('update:check'),
   onGpt: on('gpt:progress'), onGptDone: on('gpt:done'), onImage: on('images:new'), onGrokDownload: on('grok:download'),
   onMontage: on('montage:step'), onShared: on('shared:changed'), onUpdate: on('update'),
   isApp: true
