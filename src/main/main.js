@@ -253,7 +253,7 @@ function imageQueue(ep, indexes, { again = false, fix = '' } = {}) {
 // Couverture : même mécanique que les images, dans l'emplacement 99
 function coverQueue(ep, { again = false, fix = '' } = {}) {
   return [{
-    id: 'img-' + ep.id + '-99-' + Date.now().toString(36), label: 'Couverture · ' + (ep.title || ''), files: [], prompt: '', chatUrl: ep.imgChatUrl || '',
+    id: 'img-' + ep.id + '-99-' + Date.now().toString(36), label: 'Couverture · ' + (ep.title || ''), files: [], prompt: '', chatUrl: '', newChat: true,
     prepare: async () => {
       const cur = store.find(ep.id) || ep; const r = store.refsFor(cur, 99); const hook = store.kept(cur, cur.kind === 'recette' ? Math.max(0, (cur.clips || []).length - 1) : 0);
       if (hook) { r.files.push(hook); r.labels.push('une image de la vidéo'); }
@@ -303,7 +303,7 @@ function registerIpc() {
 
   // Images
   handle('img:generate', (wcId, epId, indexes, again, fix) => { const ep = store.find(epId); if (!ep) throw new Error('Épisode introuvable'); return startGpt(wcId, imageQueue(ep, indexes, { again, fix: String(fix || '').slice(0, 400) }), { startNewChat: !(gpt && gpt.state.running) }); });
-  handle('cover:generate', (wcId, epId, again, fix) => { const ep = store.find(epId); if (!ep) throw new Error('Épisode introuvable'); return startGpt(wcId, coverQueue(ep, { again, fix: String(fix || '').slice(0, 400) }), { startNewChat: !(gpt && gpt.state.running) }); });
+  handle('cover:generate', (wcId, epId, again, fix) => { const ep = store.find(epId); if (!ep) throw new Error('Épisode introuvable'); return startGpt(wcId, coverQueue(ep, { again, fix: String(fix || '').slice(0, 400) }), { startNewChat: true }); });
   // Secours : prend la dernière image affichée dans ChatGPT et la met en prévisualisation de la scène
   handle('img:grab', async (wcId, epId, i) => {
     const wc = gptWc(wcId); const ep = store.find(epId); if (!ep) throw new Error('Épisode introuvable');

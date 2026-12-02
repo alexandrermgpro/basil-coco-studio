@@ -149,7 +149,7 @@
       if (kind === 'storyboard') { const r = parseStoryboard(text); if (r.clips.some(c => placeholder(c.title) || /^l'image de départ, en français/i.test(c.image))) return false; return r.clips.length >= (n || 1) && !!r.clips[r.clips.length - 1].grok && /audio/i.test(r.clips[r.clips.length - 1].grok); }
       if (kind === 'proposals') { const L = parseProposals(text); return L.length >= (n || 3) && L[L.length - 1].scenes.length >= 3 && !L.some(x => placeholder(x.title) || x.scenes.some(placeholder)); }
       if (kind === 'hooks') { const L = parseHooks(text); return L.length >= 3 && !!L[2].grok && !L.some(x => /^…$/.test(x.image) || placeholder(x.title)); }
-      if (kind === 'publish') { const r = parsePublish(text); return !!r.title && r.description.length >= 40 && (r.hashtags.match(/#/g) || []).length >= 5 && !/^…$/.test(r.title); }
+      if (kind === 'publish') { const r = parsePublish(text); return !!r.title && r.description.length >= 40 && (r.description.match(/#/g) || []).length >= 5 && !/^…$/.test(r.title); }
       if (kind === 'vo') return Object.keys(parseShortVo(text)).length >= (n || 1);
       if (kind === 'clip') { const c = parseClip(text); return !!(c.image && c.grok) && !/^l'image de départ, en français/i.test(c.image) && !/^0–2s: …/.test(c.grok); }
     } catch (_) {}

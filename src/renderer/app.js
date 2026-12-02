@@ -450,8 +450,9 @@
     S.busy.pub = true; if (S.view === 'montage') soft();
     try {
       if (force || !(e.pub && e.pub.title)) { const txt = await ask(P.publishPrompt(e), 'Publication', 'publish', 1); const r = P.parsePublish(txt); if (!r.title) throw new Error('Pas de titre dans la réponse de ChatGPT'); patch({ pub: r }, true); }
-      const cv = (S.media && S.media.cover) || { candidates: [] };
-      if (!cv.kept && !(cv.candidates || []).length) await genCover(false);
+      let cv = (S.media && S.media.cover) || { candidates: [] };
+      if (force && (cv.kept || (cv.candidates || []).length)) { for (const f of (cv.candidates || []).concat(cv.kept ? [cv.kept] : [])) { try { await bc.discard(f); } catch (_) {} } await loadMedia(); cv = { candidates: [] }; }
+      if (!cv.kept && !(cv.candidates || []).length) await genCover(!!force);
     } catch (x) { err(x); }
     S.busy.pub = false; if (S.view === 'montage') soft();
   }
