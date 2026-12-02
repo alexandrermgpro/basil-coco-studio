@@ -92,10 +92,18 @@
       TABS.map(t => '<button class="tab' + (S.view === t.k ? ' on' : '') + '" data-go="' + t.k + '"><span class="ic">' + t.ic + '</span><span>' + t.t + (t.sub ? '<br><span class="tiny muted" style="font-weight:600">' + t.sub + '</span>' : '') + '</span>' + (count[t.k] ? '<span class="n' + (ok[t.k] ? ' ok' : '') + '">' + count[t.k] + '</span>' : '') + '</button>').join('') +
       '<div class="sp"></div>' +
       (S.update ? '<div class="upd">' + (S.update.state === 'ready' ? '✨ <b>Mise à jour ' + esc(S.update.version) + ' prête</b><br><button class="btn sm green" data-act="installUpdate" style="margin-top:8px">Mettre à jour</button>' : '⬇️ Mise à jour ' + esc(S.update.version) + ' en téléchargement…' + (S.update.pct ? ' ' + S.update.pct + ' %' : '')) + '</div>' : '') +
+      aiOrbHtml() +
       '<button class="btn sm" data-act="checkUpdate" style="margin:4px 2px">🔄 Rechercher une mise à jour</button>' +
       '<div class="foot">v' + esc(S.info.version || '') + ' · ' + (bc.isApp ? 'Appli Windows' : 'Aperçu') + '</div>';
     updBar();
   }
+  // Bouton ChatGPT & Grok (dans le menu, plus rien en bas à droite) avec l'état des connexions
+  function aiOrbHtml() {
+    const g = S.gpt && S.gpt.running; const c = S.conn || {};
+    const dot = (k, n) => '<span class="cn ' + (c[k] === true ? 'ok' : c[k] === false ? 'no' : '') + '" title="' + n + (c[k] === true ? ' connecté' : c[k] === false ? ' : à connecter' : '') + '">' + n + '</span>';
+    return '<button class="ai-orb side' + (g ? ' busy' : '') + (S.dockOpen ? ' on' : '') + '" id="aiOrb" data-act="toggleDock"><span class="o"></span><span class="col" style="gap:2px;align-items:flex-start"><span id="aiOrbTxt">' + (g ? 'ChatGPT · ' + esc(S.gpt.step || '') : (S.dockOpen ? 'Masquer ChatGPT & Grok' : 'Ouvrir ChatGPT & Grok')) + '</span><span class="row" style="gap:6px">' + dot('chatgpt', 'ChatGPT') + dot('grok', 'Grok') + '</span></span></button>';
+  }
+
   // Grand bandeau en haut quand une mise à jour arrive (impossible à rater)
   function updBar() {
     let b = $('#updBar'); const u = S.update;
@@ -433,7 +441,7 @@
         case 'gptPause': return bc.gptPause();
         case 'gptResume': return bc.gptResume();
         case 'gptStop': return bc.gptStop();
-        case 'toggleDock': S.dockOpen = !S.dockOpen; S.ai = 'chatgpt'; dockSync(); return soft();
+        case 'toggleDock': S.dockOpen = !S.dockOpen; dockSync(); const o2 = $('#aiOrb'); if (o2) o2.outerHTML = aiOrbHtml(); return S.view === 'images' ? soft() : null;
         case 'openGrok': S.dockOpen = true; S.ai = 'grok'; return dockSync();
         case 'music': { const f = await bc.pickMusic(); if (f) { S.music = f; soft(); } return; }
         case 'noMusic': S.music = null; return soft();
@@ -580,18 +588,23 @@
     $$('#dock [data-ai]').forEach(b => b.classList.toggle('on', b.dataset.ai === S.ai));
     saveUI();
   }
-  $('#dockClose').onclick = () => { S.dockOpen = false; dockSync(); if (S.view === 'images') soft(); };
+  $('#dockClose').onclick = () => { S.dockOpen = false; dockSync(); renderNav(); if (S.view === 'images') soft(); };
   $('#dockLogin').onclick = () => { if (bc.aiLogin) bc.aiLogin(S.ai).then(() => toast('Connecte-toi dans la fenêtre qui s\'ouvre')).catch(err); };
   if (bc.onAiLogin) bc.onAiLogin(({ ai }) => { const w = $('#wv-' + ai); try { w.loadURL((ai === 'chatgpt' ? S.info.chatUrl : S.info.grokUrl) || AI_URL[ai]); } catch (_) {} toast((ai === 'grok' ? 'Grok' : 'ChatGPT') + ' rechargé ✓'); });
   $('#dockReload').onclick = () => { const w = $('#wv-' + S.ai); try { w.reload(); } catch (_) {} };
-  $('#aiOrb').onclick = () => { S.dockOpen = !S.dockOpen; dockSync(); if (S.view === 'images') soft(); };
+  // État de connexion : déduit de l'adresse de chaque page (page de connexion = pas connecté)
+  S.conn = {};
+  function connCheck(ai, url) {
+    const u = String(url || '');
+    const out = ai === 'grok' ? /accounts\.x\.ai|sign-?in|login/i.test(u) : /auth\.openai|\/auth\/|login/i.test(u);
+    S.conn[ai] = !out && /^https:/.test(u); const o = $('#aiOrb'); if (o) o.outerHTML = aiOrbHtml();
+  }
 
   // ------------------------------------------------------------------ événements de l'appli
   let mediaT;
   const refreshMedia = () => { clearTimeout(mediaT); mediaT = setTimeout(async () => { await loadMedia(); if (['images', 'videos', 'montage', 'storyboard'].includes(S.view)) soft(); else renderNav(); }, 300); };
   bc.onGpt((st) => {
-    S.gpt = st; const orb = $('#aiOrb'); orb.classList.toggle('busy', !!st.running);
-    $('#aiOrbTxt').textContent = st.running ? 'ChatGPT · ' + (st.step || '') : 'ChatGPT & Grok';
+    S.gpt = st; const orb = $('#aiOrb'); if (orb) orb.outerHTML = aiOrbHtml();
     if (S.view === 'images') { const box = $('.tiles'); if (box || st.queue) soft(); }
   });
   bc.onGptDone((r) => { if (r && r.failed && r.failed.length) toast('⚠️ ' + r.failed.length + ' demande(s) sans résultat : ' + r.failed[0].error); refreshMedia(); });
