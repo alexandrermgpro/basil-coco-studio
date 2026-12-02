@@ -429,7 +429,7 @@
   function pubBlock(e) {
     const pub = e.pub || {}; const cv = (S.media && S.media.cover) || { candidates: [] };
     const cShow = cv.kept || (cv.candidates || []).slice(-1)[0];
-    const running = S.busy.pub; const covRun = S.gpt && S.gpt.running && (S.gpt.queue || []).some(q => q.state !== 'faite' && q.state !== 'annulée' && String(q.id).indexOf('img-' + e.id + '-99-') === 0);
+    const running = S.busy.pub; const cvWait = !!(S.busy.pub && !cShow); const covRun = cvWait || S.gpt && S.gpt.running && (S.gpt.queue || []).some(q => q.state !== 'faite' && q.state !== 'annulée' && String(q.id).indexOf('img-' + e.id + '-99-') === 0);
     const field = (id, label, val, rows) => '<div class="col" style="gap:6px"><div class="row" style="justify-content:space-between"><b class="small">' + label + '</b><button class="btn sm ghost" data-cppub="' + id + '">Copier</button></div><textarea class="pubf" id="' + id + '" rows="' + rows + '">' + esc(val || '') + '</textarea></div>';
     let h = '<div class="glass pad col" style="margin-top:18px"><div class="row" style="justify-content:space-between"><div><h3>📣 Publication</h3><p class="small muted">Titre, description avec hashtags et couverture, prêts à copier-coller sur TikTok, Instagram et Facebook. Tout reste modifiable.</p></div>' +
       '<button class="btn gold" data-act="pubMake"' + (running ? ' disabled' : '') + '>' + (running ? '<span class="spin"></span> ChatGPT écrit…' : pub.title ? '↻ Réécrire' : '✨ Créer titre, description et couverture') + '</button></div>';
@@ -438,7 +438,7 @@
         '<button class="btn" data-cppub="all">📋 Tout copier (titre + description)</button></div>';
     } else h += '<div class="pubgrid"><div class="empty" style="min-height:120px">' + (running ? 'ChatGPT écrit le titre et la description…' : 'Pas encore de texte : il se crée tout seul quand tu cliques sur Monter.') + '</div>';
     h += '<div class="col" style="gap:8px;align-items:stretch"><b class="small">🖼️ Couverture</b><div class="frame' + (cv.kept ? ' kept' : '') + (covRun ? ' loading' : '') + '" style="min-height:260px;aspect-ratio:9/16;max-width:220px;margin:0 auto">' +
-      (covRun ? '<span>ChatGPT dessine…</span>' : cShow ? '<img src="' + src(cShow) + '" alt="" data-zoom="' + esc(cShow) + '">' : '<span>Pas encore de couverture</span>') + '</div>' +
+      (covRun ? '<span><span class="spin"></span> ' + (cvWait && !(e.pub && e.pub.title) ? 'La couverture arrive juste après le texte…' : 'ChatGPT dessine la couverture…') + '</span><div class="bars"><i></i><i></i><i></i></div>' : cShow ? '<img src="' + src(cShow) + '" alt="" data-zoom="' + esc(cShow) + '">' : '<span>Pas encore de couverture</span>') + '</div>' +
       (!covRun && cShow && !cv.kept ? '<button class="btn gold" data-ckeep="' + esc(cShow) + '">✓ Garder la couverture</button>' : '') +
       '<input type="text" class="imgfix" id="coverFix" placeholder="Que changer ? (facultatif)" value="' + esc(S.coverFix || '') + '">' +
       '<div class="row" style="justify-content:center"><button class="btn sm" data-act="coverRegen"' + (covRun ? ' disabled' : '') + '>↻ ' + (cShow ? 'Régénérer' : 'Générer') + '</button>' + (cShow ? '<button class="btn sm ghost" data-showfile="' + esc(cShow) + '">📂 Ouvrir</button>' : '') + '</div></div></div></div>';
