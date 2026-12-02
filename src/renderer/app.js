@@ -127,6 +127,7 @@
     const cards = S.eps.map((e, k) => {
       const img = (S.thumbs || {})[e.id];
       return '<div class="epcard tilt" data-open="' + esc(e.id) + '" style="animation-delay:' + (k * 60) + 'ms">' +
+        '<button class="epdel" data-delep="' + esc(e.id) + '" title="Supprimer cet épisode" aria-label="Supprimer cet épisode">✕</button>' +
         '<div class="bgimg" style="' + (img ? 'background-image:url(\'' + src(img) + '\')' : 'background:radial-gradient(circle at 50% 35%,rgba(243,192,79,.25),transparent 60%),#141a15') + '"></div>' +
         (img ? '' : '<div style="position:absolute;inset:0;display:grid;place-items:center;font-size:64px;opacity:.6">' + ((P.KINDS[e.kind] || {}).icon || '🍰') + '</div>') +
         '<div class="ct lift"><div class="row" style="gap:6px"><span class="pill">' + esc(tag(e)) + '</span><span class="pill drama">' + esc(((P.DRAMAS[e.drama] || {}).icon || '') + ' ' + ((P.DRAMAS[e.drama] || {}).label || '')) + '</span></div><b>' + esc(e.title || 'Sans titre') + '</b><span class="tiny muted">' + ((e.clips || []).length ? (e.clips.length + ' clips · ' + (e.clips.length * P.CLIP_SEC) + ' s') : 'Storyboard à écrire') + '</span></div></div>';
@@ -407,11 +408,12 @@
   }
 
   document.addEventListener('click', async (ev) => {
-    const t = ev.target.closest('[data-go],[data-open],[data-act],[data-sel],[data-kind],[data-drama],[data-tone],[data-int],[data-n],[data-idea],[data-hook],[data-rw],[data-refchar],[data-refdecor],[data-vo],[data-impvo],[data-voice],[data-pickhook],[data-quick],[data-keep],[data-del],[data-redo],[data-regen],[data-imp],[data-cpimg],[data-zoom],[data-target],[data-cpgrok],[data-impclip],[data-delclip],[data-showimg],[data-libadd],[data-librm],[data-cancel],[data-showfile],[data-ai]');
+    const t = ev.target.closest('[data-go],[data-open],[data-act],[data-sel],[data-kind],[data-drama],[data-tone],[data-int],[data-n],[data-delep],[data-idea],[data-hook],[data-rw],[data-refchar],[data-refdecor],[data-vo],[data-impvo],[data-voice],[data-pickhook],[data-quick],[data-keep],[data-del],[data-redo],[data-regen],[data-imp],[data-cpimg],[data-zoom],[data-target],[data-cpgrok],[data-impclip],[data-delclip],[data-showimg],[data-libadd],[data-librm],[data-cancel],[data-showfile],[data-ai]');
     if (!t || t.closest('.modal')) return;
     const d = t.dataset; const e = ep();
     try {
       if (d.go) { S.view = d.go; if (['images', 'videos', 'montage', 'storyboard'].includes(d.go)) await loadMedia(); if (d.go === 'library' || d.go === 'images') await loadLib(); return render(); }
+      if (d.delep) { ev.stopPropagation(); return confirmDelete(S.eps.find(x => x.id === d.delep)); }
       if (d.open) { S.epId = d.open; S.view = 'storyboard'; S.sel = 0; await loadMedia(); await loadLib(); return render(); }
       if (d.ai) { S.ai = d.ai; return dockSync(); }
       if (d.sel != null && !d.act) { S.sel = Number(d.sel); if (ev.target.closest('#flow')) { layoutFlow(); $('#editor').outerHTML = editor(e, S.sel); $$('#timeline .sg').forEach((x, k) => x.classList.toggle('on', k === S.sel)); saveUI(); return; } return soft(); }
@@ -537,6 +539,20 @@
     const r = await bc.genImages(id, e.id, indexes, !!again);
     toast(r.queued ? indexes.length + ' image(s) ajoutée(s) à la file' : 'ChatGPT démarre : ' + indexes.length + ' image(s)');
   }
+  // Suppression d'un épisode, toujours avec confirmation (il part dans _Corbeille, rien n'est effacé pour de bon)
+  function confirmDelete(e) {
+    if (!e) return;
+    const m = document.createElement('div'); m.className = 'modal';
+    m.innerHTML = '<div class="box glass pad col" style="width:min(480px,92vw);gap:16px;text-align:center;align-items:center"><div style="font-size:46px">🗑️</div><h2>Supprimer cet épisode ?</h2><p><b>' + esc(tag(e) + ' · ' + (e.title || 'Sans titre')) + '</b></p><p class="small muted">Il disparaît de la liste, chez toi et chez ton pote. Son dossier (images, clips, montage) est rangé dans « _Corbeille » du dossier partagé, rien n\'est effacé pour de bon.</p><div class="row" style="justify-content:center"><button class="btn big" data-x>Non, garder</button><button class="btn red big" data-yes>Oui, supprimer</button></div></div>';
+    document.body.appendChild(m);
+    m.addEventListener('click', async (ev) => {
+      if (ev.target === m || ev.target.closest('[data-x]')) return m.remove();
+      if (!ev.target.closest('[data-yes]')) return;
+      m.remove();
+      try { await bc.remove(e.id); if (S.epId === e.id) { S.epId = null; S.media = null; } await loadEps(); toast('Épisode supprimé (rangé dans _Corbeille)'); render(); } catch (x) { err(x); }
+    });
+  }
+
   function hooksModal(L) {
     const e = ep(); const m = document.createElement('div'); m.className = 'modal';
     m.innerHTML = '<div class="box glass pad col" style="width:min(1100px,94vw);gap:16px"><div><div class="kicker">Clip 1 · 0 → 6 s</div><h2 style="font-size:1.8rem">Choisis ton hook</h2><p class="muted small">Il remplace le clip 1 actuel. Pense à relire le clip 2 pour la continuité.</p></div><div class="hookpick">' +

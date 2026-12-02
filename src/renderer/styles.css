@@ -338,3 +338,5 @@ input[type=range]{accent-color:var(--gold);width:100%}
 .timeline a.sg{text-decoration:none}
 .refchip{padding:4px 12px 4px 4px}.refchip img{width:28px;height:28px;border-radius:50%;object-fit:cover}
 .refchip:not(.on){opacity:.55}
+.epdel{position:absolute;top:10px;right:10px;z-index:3;width:32px;height:32px;border-radius:50%;border:1px solid var(--edge2);background:rgba(10,13,11,.75);color:var(--muted);cursor:pointer;font-weight:900;opacity:0;transition:.2s var(--ease)}
+.epcard:hover .epdel{opacity:1}.epdel:hover{background:var(--coco-d);color:#fff;border-color:transparent;transform:scale(1.1)}
