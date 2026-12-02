@@ -407,11 +407,11 @@
       '<div class="row"><button class="btn gold big" data-act="montageGpt"' + (!ready || S.busy.mtg ? ' disabled' : '') + '>🤖 Monter avec ChatGPT</button><button class="btn big" data-act="montageLocal"' + (!ready || S.busy.mtg ? ' disabled' : '') + '>⚡ Monter sur le PC</button>' + (S.busy.mtg ? '<span class="live"><span class="dot"></span>' + esc(S.montageStep || 'Montage…') + '</span>' : '') + '</div></div>';
     if (e.voiceOver) {
       const male = Object.entries(P.VOICES).sort((a, b) => (a[0][1] === 'm' ? -1 : 1) - (b[0][1] === 'm' ? -1 : 1));
-      h += '<div class="glass pad col" style="margin-top:18px"><div class="row" style="justify-content:space-between"><div><h3>🎙️ Voix off anglaise</h3><p class="small muted">Gratuite, fabriquée sur le PC (Kokoro). La même voix pour toutes les vidéos : le choix est partagé avec ton pote. Clique une voix pour l\'écouter.</p></div><button class="btn gold" data-act="voAll">🎙️ Générer toutes les voix</button></div>' +
+      h += '<div class="glass pad col" style="margin-top:18px"><div class="row" style="justify-content:space-between"><div><h3>🎙️ Voix off anglaise</h3><p class="small muted">Gratuite et illimitée, fabriquée sur le PC (Kokoro). Choisis la voix (clique pour écouter un exemple) : elle reste la même pour toutes les vidéos et elle est partagée avec ton pote. <b>Les voix de toutes les phrases sont créées toutes seules au moment du montage.</b></p></div></div>' +
         '<div class="voices">' + male.map(([k, v]) => '<button class="voice' + (voiceOf() === k ? ' on' : '') + '" data-voice="' + k + '"><b>' + esc(v.label) + (v.best ? ' ⭐' : '') + '</b><span class="tiny muted">' + esc(v.who) + '</span></button>').join('') + '</div>' +
         '<div class="row"><label class="f" style="width:260px">Vitesse : ' + speedOf().toFixed(2) + '×<input type="range" id="voSpeed" min="0.85" max="1.2" step="0.05" value="' + speedOf() + '"></label></div>' +
-        '<div class="col" style="gap:8px">' + clips.map((c, i) => { const m = (S.media && S.media.clips[i]) || {}; const dur = (e.voDur || {})[i];
-          return '<div class="vo-row"><span class="n">' + (i * P.CLIP_SEC) + 's</span><span class="small">' + (c.vo ? '« ' + esc(c.vo) + ' »' : '<span class="muted">Pas de phrase (storyboard)</span>') + (dur ? ' <span class="pill ' + (dur > 5.8 ? 'bad' : 'ok') + '">' + dur + ' s</span>' : '') + '</span><span class="row">' + (m.vo ? '<span class="pill ok">✓</span>' : '') + '<button class="btn sm" data-vo="' + i + '">' + (S.busy['vo' + i] ? '<span class="spin"></span>' : '▶ ' + (m.vo ? 'Refaire' : 'Générer')) + '</button><button class="btn sm ghost" data-impvo="' + i + '" title="Importer un fichier audio (ElevenLabs…)">📥 Importer</button></span></div>'; }).join('') + '</div><p class="tiny muted">Voix faite sur ElevenLabs ? Télécharge un fichier par phrase et importe-le sur la bonne ligne : il est calé tout seul au montage.</p></div>';
+        '<details><summary class="small muted" style="cursor:pointer">Voir les phrases, refaire ou importer une voix une par une</summary><div class="row" style="margin:8px 0"><button class="btn sm" data-act="voAll">🎙️ Générer toutes les voix maintenant</button></div><div class="col" style="gap:8px">' + clips.map((c, i) => { const m = (S.media && S.media.clips[i]) || {}; const dur = (e.voDur || {})[i];
+          return '<div class="vo-row"><span class="n">' + (i * P.CLIP_SEC) + 's</span><span class="small">' + (c.vo ? '« ' + esc(c.vo) + ' »' : '<span class="muted">Pas de phrase (storyboard)</span>') + (dur ? ' <span class="pill ' + (dur > 5.8 ? 'bad' : 'ok') + '">' + dur + ' s</span>' : '') + '</span><span class="row">' + (m.vo ? '<span class="pill ok">✓</span>' : '') + '<button class="btn sm" data-vo="' + i + '">' + (S.busy['vo' + i] ? '<span class="spin"></span>' : '▶ ' + (m.vo ? 'Refaire' : 'Générer')) + '</button><button class="btn sm ghost" data-impvo="' + i + '" title="Importer un fichier audio (ElevenLabs…)">📥 Importer</button></span></div>'; }).join('') + '</div><p class="tiny muted">Voix faite sur ElevenLabs ? Télécharge un fichier par phrase et importe-le sur la bonne ligne : il est calé tout seul au montage.</p></details></div>';
     }
     if (last) h += '<div class="glass pad" style="margin-top:18px"><div class="player"><video src="' + src(last) + '" controls></video><div class="col"><div class="kicker">Résultat</div><h2>' + esc(last.split(/[\\/]/).pop()) + '</h2><p class="muted">Rangée dans le dossier « montage » de l\'épisode, donc aussi dans le Drive.</p><div class="row"><button class="btn" data-showfile="' + esc(last) + '">📂 Ouvrir le dossier</button></div></div></div></div>';
     return h;
@@ -503,7 +503,7 @@
       if (d.refchar) { const all = (S.lib.personnages || []).map(x => x.name); let cur = e.chars && e.chars.length ? e.chars.slice() : all.slice(); cur = cur.includes(d.refchar) ? cur.filter(x => x !== d.refchar) : cur.concat(d.refchar); patch({ chars: cur.length ? cur : all }); return soft(); }
       if (d.refdecor) { patch({ decor: d.refdecor }); return soft(); }
       if (d.rw != null) { S.sel = Number(d.rw); const inp = $('[data-rwi="' + d.rw + '"]'); return rewrite(inp ? inp.value : ''); }
-      if (d.impvo != null) { const f = await bc.importVo(e.id, Number(d.impvo)); if (f) { await loadMedia(); toast('Voix du clip ' + (Number(d.impvo) + 1) + ' importée ✓'); soft(); } return; }
+      if (d.impvo != null) { const f = await bc.importVo(e.id, Number(d.impvo)); if (f) { markVo(Number(d.impvo)); await loadMedia(); toast('Voix du clip ' + (Number(d.impvo) + 1) + ' importée ✓'); soft(); } return; }
       if (d.vo != null) return speakClip(Number(d.vo), true);
       if (d.voice) { S.studio = await bc.setStudio({ voice: d.voice }); soft(); return previewVoice(d.voice); }
       if (d.quick) { $('#rwInstr').value = d.quick; return rewrite(); }
@@ -593,6 +593,7 @@
         case 'montageLocal': case 'montageGpt': {
           S.busy.mtg = true; S.montageStep = 'Démarrage…'; soft();
           try {
+            if (e.voiceOver) await autoVoices();
             const r = d.act === 'montageGpt' ? await bc.gptMontage(wvId('chatgpt'), e.id, { music: S.music }) : await bc.runMontage(e.id, { music: S.music });
             toast('Vidéo prête ✓ ' + (r.duration ? Math.round(r.duration) + ' s' : ''));
           } catch (x) { err(x); }
@@ -733,11 +734,28 @@
       const r = await synth(text);
       await bc.saveVo(e.id, i, new Uint8Array(await r.blob.arrayBuffer()));
       const voDur = Object.assign({}, e.voDur || {}, { [i]: Math.round(r.sec * 10) / 10 }); patch({ voDur });
-      if (listen) play(r.blob);
+      markVo(i); if (listen) play(r.blob);
       if (r.sec > 5.8) toast('⚠️ Voix du clip ' + (i + 1) + ' : ' + r.sec.toFixed(1) + ' s, trop longue pour 6 s : raccourcis la phrase');
       await loadMedia();
     } catch (x) { err(x); }
     S.busy['vo' + i] = false; soft();
+  }
+  // Toutes les voix d'un coup, sans rien cliquer : refaites seulement si elles manquent ou si la phrase / la voix / la vitesse a changé
+  function markVo(i) { const e = ep(); const t = String(((e.clips || [])[i] || {}).vo || '').trim(); patch({ voSig: Object.assign({}, e.voSig || {}, { [i]: [voiceOf(), speedOf(), t].join('|') }) }); }
+  async function autoVoices() {
+    const e = ep(); const clips = e.clips || []; const sig = (i) => [voiceOf(), speedOf(), String((clips[i] || {}).vo || '').trim()].join('|');
+    const done = Object.assign({}, e.voSig || {}); let n = 0;
+    for (let i = 0; i < clips.length; i++) {
+      const text = String((clips[i] || {}).vo || '').trim(); if (!text) continue;
+      const m = (S.media && S.media.clips[i]) || {};
+      if (m.vo && done[i] === sig(i)) continue;
+      if (m.vo && done[i] === undefined) { done[i] = sig(i); continue; } // voix importée ou faite avant : on la garde
+      S.montageStep = 'Création des voix ' + (n + 1) + '…'; const l = $('.live'); if (l && l.lastChild) l.lastChild.textContent = S.montageStep;
+      const r = await synth(text);
+      await bc.saveVo(e.id, i, new Uint8Array(await r.blob.arrayBuffer()));
+      done[i] = sig(i); n++;
+    }
+    patch({ voSig: done }); await loadMedia();
   }
   async function speakAll() { const n = (ep().clips || []).length; for (let i = 0; i < n; i++) await speakClip(i, false); toast('Voix off prêtes ✓'); }
   async function previewVoice(v) {
