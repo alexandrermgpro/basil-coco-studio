@@ -15,7 +15,7 @@
 
   const KINDS = {
     recette: { label: 'Recette', icon: '🍰', rule: "Une VRAIE recette, juste et refaisable : les étapes clés apparaissent dans l'ordre, chacune avec un geste précis et le bon ustensile. Le drama sert de fil rouge : il éclate dès la 1re seconde et se résout au moment où le plat est réussi." },
-    astuce: { label: 'Astuce', icon: '💡', rule: "UNE astuce de cuisine utile et surprenante. Le drama, c'est le problème que l'astuce résout (coquille dans le bol, oignon qui fait pleurer, pâte qui colle…). Structure : galère spectaculaire → découverte de l'astuce → démonstration claire → résultat parfait." },
+    astuce: { label: 'Astuce', icon: '💡', rule: "UNE astuce de cuisine utile, droit à l'essentiel. Pas de longue histoire : le hook montre un problème que tout le monde connaît (« ta mayonnaise tranche ? »), Basil apporte la solution, on la voit clairement, et le résultat parfait. Structure : problème → astuce → démonstration → résultat. C'est COCO qui donne les astuces de pâtisserie, et BASIL les astuces de cuisine en général." },
     histoire: { label: 'Histoire', icon: '📖', rule: "Une mini-histoire drôle et tendre dans l'univers de Basil et Coco, toujours liée à la cuisine. Un vrai arc : situation qui part en vrille dès la 1re seconde, escalade, retournement, chute gourmande ou drôle." }
   };
 
@@ -62,6 +62,81 @@
     '- Dernier clip : la réponse + une petite chute ou un appel (« Save this for later. »).'
   ].join('\n');
 
+  // Narration propre aux astuces : simple, problème → solution
+  const STORY_ASTUCE = [
+    'NARRATION (astuce : aller à l\'essentiel) : les spectateurs partent à 2–3 s.',
+    '- 0–2 s : le PROBLÈME que tout le monde connaît, montré en gros et sans ambiguïté (la mayonnaise qui tranche, l\'oignon qui fait pleurer), avec la réaction de Coco.',
+    '- 2–6 s : celui qui a l\'astuce arrive avec l\'air de dire « j\'ai une astuce » (Coco pour la pâtisserie, Basil pour la cuisine en général) : on veut voir laquelle.',
+    '- Ensuite : l\'astuce montrée clairement, geste par geste, puis le résultat parfait et la satisfaction.',
+    '- Aucune scène inutile, aucun détour.'
+  ].join('\n');
+
+  // ---------- formats de réponse ÉCRITS (lisibles dans ChatGPT, et lus par l'appli) ----------
+  function sceneFormat(vo, n) {
+    return [
+      '=== SCÈNE ' + (n || 1) + ' (' + tc((n || 1) - 1) + ') : titre court',
+      'ACTION : ce qui se passe, en une phrase',
+      'IMAGE : l\'image de départ, en français, 2 phrases courtes',
+      'GROK : 0–2s: … 2–4s: … 4–6s: … Camera: … Audio: …, no dialogue, no music.',
+      'BULLE : emoji + chiffres, ou « aucune »',
+      'BRUITAGE : le bruitage clé',
+      vo ? 'VOIX : la phrase de voix off en anglais' : ''
+    ].filter(Boolean).join('\n');
+  }
+  const LABELS = { 'TITRE': 'title', 'RÉSUMÉ': 'logline', 'RESUME': 'logline', 'ACTION': 'action', 'IMAGE': 'image', 'GROK': 'grok', 'BULLE': 'bubble', 'BRUITAGE': 'sfx', 'VOIX': 'vo', 'HOOK': 'hook', 'POURQUOI': 'why', 'TYPE': 'type', 'DRAMA': 'drama', 'CHANGEMENTS': 'changes', 'HISTOIRE': 'pitch' };
+  function clean(t) { return String(t || '').replace(/\r/g, '').replace(/\*\*|__|`/g, '').replace(/^#+\s*/gm, ''); }
+  /** Découpe une réponse écrite en blocs « === SCÈNE 1 … », « === PROPOSITION 2 … », « === HOOK 3 … ». */
+  function parseBlocks(text) {
+    const head = {}, blocks = []; let cur = null, field = null;
+    for (let line of clean(text).split('\n')) {
+      const raw = line; line = line.trim();
+      const b = line.match(/^={2,}\s*(SC[ÈE]NE|PROPOSITION|HOOK|ID[ÉE]E)\s*(\d+)?\s*(\([^)]*\))?\s*[:\-–—]?\s*(.*?)\s*=*$/i);
+      if (b) { cur = { kind: b[1].toUpperCase().replace('È', 'E').replace('É', 'E'), num: Number(b[2]) || blocks.length + 1, title: b[4] || '', f: {}, scenes: [] }; blocks.push(cur); field = null; continue; }
+      const sc = line.match(/^[-•]?\s*SC[ÈE]NE\s*(\d+)\s*(\([^)]*\))?\s*:\s*(.*)$/i);
+      if (sc && cur && cur.kind !== 'SCENE') { cur.scenes.push(sc[3]); field = null; continue; }
+      const m = line.match(/^[-•]?\s*([A-ZÉÈÀÙÂÊÎÔÛÇ]+)\s*(\([^)]*\))?\s*:\s*(.*)$/);
+      if (m && LABELS[m[1].toUpperCase()]) { field = LABELS[m[1].toUpperCase()]; (cur ? cur.f : head)[field] = m[3]; continue; }
+      if (field && line) { const tgt = cur ? cur.f : head; tgt[field] = (tgt[field] ? tgt[field] + '\n' : '') + raw.trim(); }
+    }
+    return { head, blocks };
+  }
+  const none = (v) => /^(aucune?|néant|none|-|—|\/)?\.?$/i.test(String(v || '').trim()) ? '' : String(v || '').trim();
+  function blockToClip(b) { const f = b.f; return normClip({ title: b.title || f.title, action: f.action, image: f.image, grok: f.grok, bubble: none(f.bubble), sfx: f.sfx, vo: f.vo }); }
+  /** Storyboard : texte (« === SCÈNE … ») ou ancien JSON. */
+  function parseStoryboard(text) {
+    const { head, blocks } = parseBlocks(text);
+    const clips = blocks.filter(b => b.kind === 'SCENE').map(blockToClip).filter(c => c.image || c.grok || c.action);
+    if (clips.length) return { title: String(head.title || '').trim(), logline: String(head.logline || '').trim(), changes: String(head.changes || '').trim(), clips };
+    const r = parseJson(text); return { title: r.title || '', logline: r.logline || '', changes: r.changes || '', clips: (r.clips || []).map(normClip) };
+  }
+  function parseProposals(text) {
+    const { blocks } = parseBlocks(text);
+    const L = blocks.filter(b => b.kind === 'PROPOSITION' || b.kind === 'IDEE').map(b => ({ title: b.title || b.f.title || '', hook: String(b.f.hook || '').trim(), pitch: String(b.f.pitch || '').trim(), why: String(b.f.why || '').trim(), drama: String(b.f.drama || '').trim().toLowerCase(), scenes: b.scenes })).filter(x => x.title && (x.hook || x.scenes.length));
+    if (L.length) return L;
+    const r = parseJson(text); return (r.ideas || []).map(x => ({ title: x.title, hook: x.hook, pitch: x.pitch, why: x.why, drama: x.drama, scenes: x.scenes || [] }));
+  }
+  function parseHooks(text) {
+    const { blocks } = parseBlocks(text);
+    const L = blocks.filter(b => b.kind === 'HOOK').map(b => Object.assign(blockToClip(b), { why: String(b.f.why || '').trim(), type: String(b.f.type || '').trim() })).filter(c => c.image);
+    if (L.length) return L;
+    return (parseJson(text).hooks || []).map(x => Object.assign(normClip(x), { why: x.why, type: x.type }));
+  }
+  function parseClip(text) {
+    const { blocks } = parseBlocks(text); const b = blocks.find(x => x.kind === 'SCENE');
+    if (b) return blockToClip(b);
+    return normClip(parseJson(text));
+  }
+  /** La réponse est-elle complète ? (pour savoir quand la récupérer) */
+  function complete(kind, text, n) {
+    try {
+      if (kind === 'storyboard') { const r = parseStoryboard(text); return r.clips.length >= (n || 1) && !!r.clips[r.clips.length - 1].grok && /audio/i.test(r.clips[r.clips.length - 1].grok); }
+      if (kind === 'proposals') { const L = parseProposals(text); return L.length >= (n || 3) && L[L.length - 1].scenes.length >= 3; }
+      if (kind === 'hooks') { const L = parseHooks(text); return L.length >= 3 && !!L[2].grok; }
+      if (kind === 'clip') { const c = parseClip(text); return !!(c.image && c.grok); }
+    } catch (_) {}
+    return false;
+  }
+
   const TONES = {
     comique: { label: 'Comique', rule: 'Ton comique : gags visuels, expressions exagérées mais mignonnes.' },
     suspense: { label: 'Suspense', rule: 'Ton suspense : tension, regards inquiets, révélation finale.' },
@@ -82,7 +157,10 @@
 
   const INTENSITY = ['', 'Drama léger : une petite galère vite résolue.', 'Drama marqué : une vraie galère, mais tout finit bien.', 'Drama maximal : énorme rebondissement, chaque clip relance la tension jusqu\'au dernier.'];
 
-  function nClips(ep) { const n = Number(ep && ep.nClips) || 5; return Math.min(6, Math.max(3, n)); }
+  // Durées : astuce 24 / 30 / 36 s ; recette et histoire au moins 1 minute (60 / 72 / 90 s)
+  const DURATIONS = { astuce: [4, 5, 6], recette: [10, 12, 15], histoire: [10, 12, 15] };
+  function durations(ep) { return DURATIONS[(ep && ep.kind) || 'recette'] || DURATIONS.recette; }
+  function nClips(ep) { const L = durations(ep); const n = Number(ep && ep.nClips); return L.includes(n) ? n : (ep && ep.kind === 'astuce' ? 5 : L[0]); }
   function totalSec(ep) { return nClips(ep) * CLIP_SEC; }
   function tc(i) { const a = i * CLIP_SEC, b = a + CLIP_SEC; return a + '–' + b + ' s'; }
 
@@ -123,7 +201,8 @@
       vo ? VO_RULE : 'Aucune parole, aucun texte à l\'écran (sauf bulles de quantités) : tout se comprend par l\'image, les gestes et les expressions, pour un public international, enfants comme parents.',
       'Jamais méchant ni effrayant.',
       '',
-      STORY,
+      ep.kind === 'astuce' ? STORY_ASTUCE : STORY,
+      ep.outline ? '\nSUIS EXACTEMENT CETTE HISTOIRE CHOISIE PAR L\'ÉQUIPE (une ligne par scène) :\n' + ep.outline : '',
       '',
       subject || 'Sujet : propose toi-même un sujet original et gourmand.',
       '',
@@ -137,19 +216,22 @@
       '- Vocabulaire de cuisinier précis (« les jaunes d\'œufs », « monter les blancs en neige », « incorporer délicatement », « enfourner »…). Ne change jamais la recette et n\'ajoute aucun ingrédient.',
       '- Français impeccable dans les champs en français.',
       '',
-      'Pour CHAQUE clip, donne :',
-      '- "title" : 3 à 6 mots, pour l\'équipe.',
-      '- "action" : une phrase : ce qui se passe et pourquoi c\'est captivant.',
-      '- "image" : en FRANÇAIS, l\'image fixe de DÉPART du clip, SIMPLE et précise, 2 phrases courtes maximum (40 mots max) : le cadrage, qui fait quoi avec quoi, l\'expression. Seulement l\'essentiel visible, pas de détails inutiles.',
-      '- "grok" : en ANGLAIS, le prompt vidéo prêt à coller dans Grok, LE PLUS SIMPLE POSSIBLE (35 à 60 mots), exactement sur ce modèle :\n  « 0–2s: [une action simple]. 2–4s: [une action simple]. 4–6s: [résultat final]. Camera: locked (ou slow push-in pour un moment fort). Audio: [1 ou 2 bruitages], no dialogue, no music. »\n  Une phrase courte par plage, des verbes concrets. Ne décris PAS les personnages ni le décor (l\'image de référence suffit).',
-      '- "bubble" : bulle de quantité SANS MOT, emoji + chiffres (ex. "🧈 120 g", "🥚 × 2", "🔥 180 °C ⏱️ 12 min"), seulement quand le clip ajoute un ingrédient dosé ou montre une cuisson ; sinon "".',
-      '- "sfx" : le bruitage clé du clip en quelques mots.',
-      vo ? '- "vo" : la phrase de voix off en ANGLAIS pour ce clip (8 à 14 mots). Dans "grok", termine Audio par : soft kitchen sounds only, the characters do not speak, no dialogue, no music.' : '',
+      'Pour CHAQUE scène :',
+      '- ACTION : une phrase : ce qui se passe et pourquoi c\'est captivant.',
+      '- IMAGE : en FRANÇAIS, l\'image fixe de DÉPART de la scène, SIMPLE et précise, 2 phrases courtes maximum (40 mots max) : le cadrage, qui fait quoi avec quoi, l\'expression. Seulement l\'essentiel visible.',
+      '- GROK : en ANGLAIS, le prompt vidéo prêt à coller dans Grok, LE PLUS SIMPLE POSSIBLE (35 à 60 mots), sur ce modèle : « 0–2s: [une action simple]. 2–4s: [une action simple]. 4–6s: [résultat]. Camera: locked (ou slow push-in pour un moment fort). Audio: [1 ou 2 bruitages], no dialogue, no music. » Ne décris PAS les personnages ni le décor (l\'image de référence suffit).' + (vo ? ' Termine Audio par : the characters do not speak.' : ''),
+      ep.kind === 'recette'
+        ? '- BULLE : bulle de quantité SANS MOT, emoji + chiffres (ex. 🧈 120 g, 🥚 × 2, 🔥 180 °C ⏱️ 12 min), au moment exact où l\'ingrédient est ajouté, quand on présente les ingrédients, ou pour une cuisson ; sinon « aucune ». Si une scène a une bulle, le prompt GROK dit aussi : the quantity bubble stays sharp and readable.'
+        : '- BULLE : « aucune » (pas de quantités dans ce format' + (vo ? ', la voix off explique' : '') + '), sauf si c\'est vraiment indispensable.',
+      '- BRUITAGE : le bruitage clé en quelques mots.',
+      vo ? '- VOIX : la phrase de voix off en ANGLAIS pour cette scène (8 à 14 mots).' : '',
       '',
       opts.fix ? 'CORRECTIONS DEMANDÉES : ' + opts.fix : '',
-      'Réponds UNIQUEMENT avec un bloc de code JSON valide, sans texte autour :',
-      '{"title":"","logline":"une phrase qui résume la vidéo","clips":[{"title":"","action":"","image":"","grok":"","bubble":"","sfx":""' + (vo ? ',"vo":""' : '') + '}]}',
-      'Exactement ' + N + ' clips.'
+      'Réponds en TEXTE (pas de JSON, pas de tableau), exactement dans ce format, avec ' + N + ' scènes :',
+      'TITRE : le titre de la vidéo',
+      'RÉSUMÉ : une phrase qui résume la vidéo',
+      sceneFormat(vo, 1),
+      '(puis === SCÈNE 2 …, jusqu\'à === SCÈNE ' + N + ')'
     ].filter(x => x !== '').join('\n');
   }
 
@@ -162,12 +244,13 @@
       'Personnages :', CHARACTERS.map(c => '- ' + c).join('\n'), DECOR,
       'Voici le storyboard actuel (' + N + ' clips de 6 s) :', ctx,
       '',
-      'Clip ' + (i + 1) + ' actuel :', JSON.stringify(ep.clips[i] || {}, null, 1),
+      'Scène ' + (i + 1) + ' actuelle :', (() => { const c = ep.clips[i] || {}; return 'ACTION : ' + (c.action || '') + '\nIMAGE : ' + (c.image || '') + '\nGROK : ' + (c.grok || '') + '\nBULLE : ' + (c.bubble || 'aucune') + '\nBRUITAGE : ' + (c.sfx || '') + (ep.voiceOver ? '\nVOIX : ' + (c.vo || '') : ''); })(),
       '',
       'Réécris UNIQUEMENT le clip ' + (i + 1) + (instruction ? ' en suivant cette consigne : ' + instruction : ' pour le rendre plus fort, plus clair et plus facile à générer') + '.',
       'Garde la continuité avec le clip précédent et le suivant. Mêmes règles : image de départ en 2 phrases courtes, prompt Grok en anglais de 35 à 60 mots sur le modèle « 0–2s: … 2–4s: … 4–6s: … Camera: … Audio: …, no dialogue, no music. »',
-      ep.voiceOver ? 'Mode voix off : garde un champ "vo" (anglais naturel, 8 à 14 mots).' : '',
-      'Réponds UNIQUEMENT avec un bloc de code JSON : {"title":"","action":"","image":"","grok":"","bubble":"","sfx":""' + (ep.voiceOver ? ',"vo":""' : '') + '}'
+      ep.voiceOver ? 'Mode voix off : garde la ligne VOIX (anglais naturel, 8 à 14 mots).' : '',
+      'Réponds en TEXTE, exactement dans ce format (une seule scène) :',
+      sceneFormat(ep.voiceOver, i + 1)
     ].filter(Boolean).join('\n');
   }
 
@@ -182,8 +265,12 @@
       'Propose 3 HOOKS DIFFÉRENTS pour le clip 1 (0–6 s), chacun d\'un type différent parmi : ' + Object.values(HOOKS).filter(h => h.label !== 'Le plus fort').map(h => h.label + ' (' + h.rule + ')').join(' ; '),
       STORY,
       'Chaque hook doit arrêter le pouce en moins d\'une seconde, relancer à 2–3 s (là où les gens zappent aujourd\'hui), ne rien résoudre et mener naturellement au clip 2.',
-      'Mêmes règles : image de départ en 2 phrases courtes (français), prompt Grok en anglais de 35 à 60 mots sur le modèle « 0–2s: … 2–4s: … 4–6s: … Camera: … Audio: …, no dialogue, no music. »' + (ep.voiceOver ? ' Ajoute "vo" : la phrase de voix off anglaise (8 à 14 mots) qui pose le problème ou la promesse.' : ''),
-      'Réponds UNIQUEMENT avec un bloc de code JSON : {"hooks":[{"type":"","why":"pourquoi ça accroche, en une phrase","title":"","action":"","image":"","grok":"","bubble":"","sfx":""' + (ep.voiceOver ? ',"vo":""' : '') + '}]}'
+      'Mêmes règles : image de départ en 2 phrases courtes (français), prompt Grok en anglais de 35 à 60 mots sur le modèle « 0–2s: … 2–4s: … 4–6s: … Camera: … Audio: …, no dialogue, no music. »' + (ep.voiceOver ? ' VOIX : la phrase de voix off anglaise (8 à 14 mots) qui pose le problème ou la promesse.' : ''),
+      'Réponds en TEXTE, exactement dans ce format, 3 fois :',
+      '=== HOOK 1 : titre court',
+      'TYPE : le type de hook',
+      'POURQUOI : pourquoi ça accroche, en une phrase',
+      'ACTION : …', 'IMAGE : …', 'GROK : 0–2s: … 2–4s: … 4–6s: … Camera: … Audio: …, no dialogue, no music.', 'BULLE : … ou « aucune »', 'BRUITAGE : …', ep.voiceOver ? 'VOIX : …' : ''
     ].filter(Boolean).join('\n');
   }
   function P_KIND(ep) { return KINDS[ep.kind] || KINDS.recette; }
@@ -198,32 +285,43 @@
       '- recette juste (aucun ingrédient ajouté, étapes dans l\'ordre), vocabulaire de cuisinier précis, français impeccable ;',
       '- SIMPLIFIE : image de départ en 2 phrases courtes max ; prompt Grok en anglais de 35 à 60 mots, modèle « 0–2s: … 2–4s: … 4–6s: … Camera: … Audio: …, no dialogue, no music. », sans décrire les personnages ni le décor ;',
       '- le dernier clip récompense : résultat ultra appétissant + réaction, et répond à la question ouverte par le hook.',
-      ep.voiceOver ? '- voix off : champ "vo" en anglais naturel, 8 à 14 mots par clip ; dans le prompt Grok, les personnages ne parlent pas.' : '',
+      ep.voiceOver ? '- voix off : ligne VOIX en anglais naturel, 8 à 14 mots par scène ; dans le prompt Grok, les personnages ne parlent pas.' : '',
       '',
-      JSON.stringify({ title: ep.title, kind: ep.kind, drama: ep.drama, clips: ep.clips }, null, 1),
+      (ep.clips || []).map((c, k) => '=== SCÈNE ' + (k + 1) + ' (' + tc(k) + ') : ' + (c.title || '') + '\nACTION : ' + (c.action || '') + '\nIMAGE : ' + (c.image || '') + '\nGROK : ' + (c.grok || '') + '\nBULLE : ' + (c.bubble || 'aucune') + '\nBRUITAGE : ' + (c.sfx || '') + (ep.voiceOver ? '\nVOIX : ' + (c.vo || '') : '')).join('\n\n'),
       '',
-      'Réponds UNIQUEMENT avec un bloc de code JSON au même format : {"title":"","logline":"","clips":[{"title":"","action":"","image":"","grok":"","bubble":"","sfx":""' + (ep.voiceOver ? ',"vo":""' : '') + '}],"changes":"en une ou deux phrases, ce que tu as corrigé"}'
+      'Réponds en TEXTE, exactement dans ce format, avec toutes les scènes corrigées :',
+      'TITRE : …', 'RÉSUMÉ : …', 'CHANGEMENTS : ce que tu as corrigé, en une ou deux phrases',
+      sceneFormat(ep.voiceOver, 1), '(puis === SCÈNE 2 …)'
     ].filter(Boolean).join('\n');
   }
 
   /** Idées de vidéos (pour être aiguillé) : chaque idée = un hook qui tabasse. */
+  /** Propositions écrites : 3 histoires (ou 3 astuces), scène par scène, à partir de la recette. */
   function ideasPrompt(ep, seen) {
-    const kind = KINDS[ep.kind] || KINDS.recette;
-    const rec = [ep.ingredients ? 'Ingrédients : ' + ep.ingredients.split('\n').join(' ; ') : '', ep.steps ? 'Étapes / idée : ' + ep.steps.split('\n').join(' ; ') : ''].filter(Boolean).join('\n');
+    const N = nClips(ep), kind = KINDS[ep.kind] || KINDS.recette, astuce = ep.kind === 'astuce';
+    const drama = DRAMAS[ep.drama] || DRAMAS.auto;
+    const rec = [ep.ingredients ? 'Ingrédients : ' + ep.ingredients.split('\n').join(' ; ') : '', ep.steps ? (astuce ? 'L\'astuce : ' : 'Étapes / idée : ') + ep.steps.split('\n').join(' ; ') : ''].filter(Boolean).join('\n');
     return [
-      'Tu es le showrunner du studio « Basil et Coco » (deux chefs animés : ' + CHARACTERS.map(c => c.split(':')[0]).join(' et ') + '). ' + GENDER,
-      'Vidéos verticales de ' + totalSec(ep) + ' s (clips de 6 s) pour TikTok / Reels, public international, enfants et parents.' + (ep.voiceOver ? ' Une voix off anglaise raconte, Basil et Coco jouent en mime.' : ' Sans paroles.'),
-      'Format : ' + kind.label.toUpperCase() + ' (' + kind.rule + ').',
-      ep.title ? 'Sujet : ' + ep.title : 'Sujet : à toi de proposer des recettes gourmandes et populaires.',
+      'Tu es le showrunner du studio « Basil et Coco » (deux chefs animés : Basil le wombat, chef sérieux au tablier vert ; Coco le binturong, gourmand et maladroit, au tablier rouge). ' + GENDER,
+      'Vidéo verticale de ' + (N * CLIP_SEC) + ' s = ' + N + ' scènes de 6 s, pour TikTok / Reels, public international.' + (ep.voiceOver ? ' Une voix off anglaise explique, Basil et Coco jouent en mime.' : ' Sans paroles.'),
+      'Format : ' + kind.label.toUpperCase() + ' — ' + kind.rule,
+      ep.title ? 'Sujet : ' + ep.title : 'Sujet : propose toi-même.',
       rec,
       ep.notes ? 'Indications de l\'équipe : ' + ep.notes : '',
+      !astuce && ep.drama && ep.drama !== 'auto' ? 'Drama souhaité : ' + drama.label + ' (' + drama.rule + ')' : '',
       '',
-      'Propose 8 idées de DRAMA tirées de CETTE recette précise : ses ingrédients, ses gestes, ses pièges réels (pâte qui colle, blancs qui retombent, caramel qui brûle, œuf qui ne veut pas se casser, four trop chaud…), et les personnalités de Basil (le chef sérieux) et Coco (le gourmand maladroit).',
-      'Chaque idée a un HOOK DE FOU : une image de 0 à 2 s qui arrête le pouce en moins d\'une seconde, compréhensible sans le son, avec un mouvement et une émotion énormes. Pas de hook mou (« Basil et Coco présentent… » est interdit).',
-      'Varie : 3 idées réalistes et faciles à tourner, 3 idées drôles et folles (situation absurde, lieu inattendu, objet détourné), 2 idées « suspense » qui gardent un mystère jusqu\'à la fin. Varie aussi les types de hook : ' + Object.keys(HOOKS).filter(k => k !== 'auto').join(', ') + '.',
-      'Le drama doit servir la recette : en le résolvant, on montre le bon geste.',
+      astuce
+        ? 'Propose 3 façons DIFFÉRENTES de raconter cette astuce, simples et droit au but. Le HOOK expose le problème que tout le monde connaît (ex. « Ta mayonnaise tranche ? Basil a une astuce pour toi »), puis l\'astuce, la démonstration et le résultat. Coco donne les astuces de pâtisserie, Basil les astuces de cuisine en général.'
+        : 'Propose 3 HISTOIRES DIFFÉRENTES tirées de CETTE recette (ses ingrédients, ses vrais pièges, les personnalités de Basil et Coco) : une réaliste et facile à tourner, une drôle et folle, une à suspense. Le drama éclate dès la 1re seconde, relance à 2–3 s (là où les gens zappent), et se résout en montrant le bon geste de la recette.',
+      'Chaque scène tient en UNE ligne courte et concrète (ce qu\'on voit).',
       seen && seen.length ? 'Évite ces idées déjà proposées : ' + seen.join(' ; ') : '',
-      'Réponds UNIQUEMENT avec un bloc de code JSON : {"ideas":[{"title":"titre court","hook":"ce qu\'on voit de 0 à 2 s, en une phrase","pitch":"le drama et sa résolution en une phrase","why":"pourquoi ça accroche, en 8 mots max","drama":"catastrophe|chrono|rivalite|mystere|intrus|rate","hookType":"' + Object.keys(HOOKS).filter(k => k !== 'auto').join('|') + '","tone":"comique|suspense|tendre|epique","level":"facile|fou|suspense"}]}'
+      '',
+      'Réponds en TEXTE (pas de JSON), exactement dans ce format, 3 fois :',
+      '=== PROPOSITION 1 : titre court',
+      'HOOK : ce qu\'on voit de 0 à 2 s, en une phrase',
+      Array.from({ length: N }, (_, k) => 'SCÈNE ' + (k + 1) + ' : …').join('\n'),
+      'POURQUOI : pourquoi les gens restent, en 10 mots max',
+      astuce ? '' : 'DRAMA : catastrophe, chrono, rivalite, mystere, intrus ou rate'
     ].filter(Boolean).join('\n');
   }
 
@@ -305,8 +403,8 @@
     return warn;
   }
 
-  const NO_SEARCH = 'IMPORTANT : ne fais AUCUNE recherche sur internet et n\'utilise aucun outil. Réponds tout de suite, directement, avec uniquement le bloc de code JSON demandé.';
+  const NO_SEARCH = 'IMPORTANT : ne fais AUCUNE recherche sur internet et n\'utilise aucun outil. Réponds tout de suite, directement, uniquement dans le format demandé, sans rien avant ni après.';
   const withNS = (f) => function () { return f.apply(null, arguments) + '\n\n' + NO_SEARCH; };
-  const api = { CLIP_SEC, CHARACTERS, GENDER, DECOR, STYLE, KINDS, DRAMAS, HOOKS, VOICES, TONES, hooksPrompt: withNS(hooksPrompt), INTENSITY, nClips, totalSec, tc, storyboardPrompt: withNS(storyboardPrompt), ideasPrompt: withNS(ideasPrompt), montagePrompt, clipRewritePrompt: withNS(clipRewritePrompt), reviewPrompt: withNS(reviewPrompt), imagePrompt, grokPrompt, parseJson, normClip, checkClip };
+  const api = { DURATIONS, durations, CLIP_SEC, CHARACTERS, GENDER, DECOR, STYLE, KINDS, DRAMAS, HOOKS, VOICES, TONES, hooksPrompt: withNS(hooksPrompt), INTENSITY, nClips, totalSec, tc, storyboardPrompt: withNS(storyboardPrompt), ideasPrompt: withNS(ideasPrompt), montagePrompt, clipRewritePrompt: withNS(clipRewritePrompt), reviewPrompt: withNS(reviewPrompt), imagePrompt, grokPrompt, parseJson, normClip, checkClip, parseBlocks, parseStoryboard, parseProposals, parseHooks, parseClip, complete };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.BCPrompts = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -51,12 +51,12 @@ test('références jointes : personnages, décor, puis image du clip précédent
 });
 
 test('prompt storyboard : drama à 0 s, nombre de clips, garçons, JSON', () => {
-  const t = P.storyboardPrompt({ kind: 'recette', drama: 'catastrophe', tone: 'comique', intensity: 3, nClips: 5, title: 'Cookies' });
-  assert.match(t, /30 secondes : 5 clips de 6 secondes/);
+  const t = P.storyboardPrompt({ kind: 'recette', drama: 'catastrophe', tone: 'comique', intensity: 3, nClips: 10, title: 'Cookies' });
+  assert.match(t, /60 secondes : 10 clips de 6 secondes/);
   assert.match(t, /Clip 1 \(0–6 s\) : LE HOOK/);
-  assert.match(t, /Clip 5 \(24–30 s\) : RÉSOLUTION/);
+  assert.match(t, /Clip 10 \(54–60 s\) : RÉSOLUTION/);
   assert.match(t, /DEUX GARÇONS/);
-  assert.match(t, /Exactement 5 clips/);
+  assert.match(t, /avec 10 scènes/);
   const img = P.imagePrompt({ title: 'Cookies', clips: [{ image: 'Basil rattrape le saladier.' }, { image: 'x', bubble: '🧈 120 g' }] }, 1, ['référence de Basil', 'l\'image du clip précédent']);
   assert.match(img, /^Génère cette image : x/); assert.match(img, /clip précédent/); assert.match(img, /🧈 120 g/); assert.match(img, /9:16/);
 });
@@ -107,8 +107,21 @@ test('montage avec voix off et musique : la durée reste celle des clips', { tim
 
 test('storyboard voix off + hooks : champs et règles de rétention', () => {
   const t = P.storyboardPrompt({ kind: 'astuce', voiceOver: true, hook: 'rate', nClips: 5 });
-  assert.match(t, /partent à 2–3 s/); assert.match(t, /MODE VOIX OFF/); assert.match(t, /"vo":""/); assert.match(t, /Le raté d'abord/);
+  assert.match(t, /partent à 2–3 s/); assert.match(t, /MODE VOIX OFF/); assert.match(t, /VOIX : /);
   assert.match(P.hooksPrompt({ clips: [{}, { image: 'x' }] }), /3 HOOKS DIFFÉRENTS/);
-  assert.match(P.ideasPrompt({ title: 'Cookies' }), /8 idées de DRAMA/);
+  assert.match(P.ideasPrompt({ title: 'Cookies' }), /3 HISTOIRES DIFFÉRENTES/); assert.match(P.ideasPrompt({ kind: 'astuce', title: 'Tomate' }), /3 façons DIFFÉRENTES/);
   assert.equal(P.normClip({ vo: ' Hi ' }).vo, 'Hi');
+});
+
+test('réponses écrites : storyboard, propositions, hooks, scène', () => {
+  const sb = '**TITRE :** Mayo sauvée\nRÉSUMÉ : La mayo tranche.\n\n=== SCÈNE 1 (0–6 s) : Catastrophe\nACTION : La mayo tranche.\nIMAGE : Gros plan sur le bol.\nGROK : 0–2s: oil splits.\n2–4s: Coco gasps. 4–6s: Basil arrives. Camera: locked. Audio: whisk, no dialogue, no music.\nBULLE : aucune\nBRUITAGE : fouet\nVOIX : Your mayo split?\n=== SCÈNE 2 (6–12 s) : Astuce\nACTION : a\nIMAGE : b\nGROK : 0–2s: a. Audio: x\nBULLE : 🥚 × 1\nBRUITAGE : y';
+  const r = P.parseStoryboard(sb);
+  assert.equal(r.title, 'Mayo sauvée'); assert.equal(r.clips.length, 2); assert.equal(r.clips[0].bubble, ''); assert.equal(r.clips[1].bubble, '🥚 × 1'); assert.match(r.clips[0].grok, /2–4s: Coco gasps/); assert.equal(r.clips[0].vo, 'Your mayo split?');
+  assert.ok(P.complete('storyboard', sb, 2)); assert.ok(!P.complete('storyboard', sb, 3));
+  const pr = [1, 2, 3].map(i => '=== PROPOSITION ' + i + ' : Idée ' + i + '\nHOOK : h\nSCÈNE 1 : a\nSCÈNE 2 : b\nSCÈNE 3 : c\nPOURQUOI : w\nDRAMA : catastrophe').join('\n\n');
+  const L = P.parseProposals(pr); assert.equal(L.length, 3); assert.deepEqual(L[0].scenes, ['a', 'b', 'c']); assert.equal(L[0].drama, 'catastrophe'); assert.ok(P.complete('proposals', pr, 3));
+  const hk = [1, 2, 3].map(i => '=== HOOK ' + i + ' : H' + i + '\nTYPE : chaos\nPOURQUOI : w\nACTION : a\nIMAGE : img\nGROK : 0–2s: x. Audio: y\nBULLE : aucune\nBRUITAGE : z').join('\n');
+  assert.equal(P.parseHooks(hk).length, 3); assert.equal(P.parseHooks(hk)[1].title, 'H2');
+  assert.equal(P.parseClip('=== SCÈNE 3 (12–18 s) : T\nACTION : a\nIMAGE : i\nGROK : g\nBULLE : aucune\nBRUITAGE : s').image, 'i');
+  assert.equal(P.parseStoryboard('{"clips":[{"title":"J","image":"x"}]}').clips[0].title, 'J'); // ancien format JSON
 });

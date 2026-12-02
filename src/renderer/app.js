@@ -44,7 +44,7 @@
 
   // ------------------------------------------------------------------ IA (ChatGPT dans le panneau)
   function wvId(ai) { const w = $('#wv-' + ai); try { return w && w.getWebContentsId ? w.getWebContentsId() : null; } catch (_) { return null; } }
-  async function ask(prompt, label) {
+  async function ask(prompt, label, kind, n) {
     const id = wvId('chatgpt'); if (!id) throw new Error('Le panneau ChatGPT n\'est pas prêt : ouvre-le et connecte-toi une fois.');
     // Double sécurité : en plus du moteur, on surveille la réponse affichée dans ChatGPT.
     // Dès qu'un JSON complet et stable apparaît (différent de la réponse précédente), on le prend.
@@ -55,14 +55,14 @@
       const tick = async () => {
         if (done) return;
         const txt = await bc.gptLastText(id).catch(() => '');
-        let ok = false; try { P.parseJson(txt); ok = true; } catch (_) {}
+        let ok = kind ? P.complete(kind, txt, n) : false; if (!kind) { try { P.parseJson(txt); ok = true; } catch (_) {} }
         if (ok && txt !== base && txt === prev && Date.now() - t0 > 5000) return resolve(txt);
         prev = txt; setTimeout(tick, 2500);
       };
       setTimeout(tick, 4000);
     });
     try {
-      const r = await Promise.race([bc.ask(id, prompt, label).then(x => ({ x, eng: true })), watch.then(x => ({ x, eng: false }))]);
+      const r = await Promise.race([bc.ask(id, prompt, label, kind, n).then(x => ({ x, eng: true })), watch.then(x => ({ x, eng: false }))]);
       // Réponse trouvée par la surveillance : on libère ChatGPT (sinon le moteur continue d'attendre)
       if (!r.eng && S.gpt && S.gpt.running && (S.gpt.total || 1) <= 1) bc.gptStop().catch(() => {});
       return r.x;
@@ -156,64 +156,92 @@
     const k = e.kind || 'recette';
     const waiting = S.busy.sb || S.busy.ideas || S.busy.hooks || S.busy.rw || S.busy.review;
     let h = (waiting ? '<div class="note" style="margin-bottom:14px;align-items:center">⏳ <span style="flex:1">ChatGPT travaille… Si sa réponse est déjà affichée dans le panneau et que rien ne bouge ici, récupère-la.</span><button class="btn sm gold" data-act="rescue">📥 Récupérer la réponse de ChatGPT</button></div>' : '') + '<div class="head"><div><div class="kicker">' + esc(tag(e)) + ' · Storyboard</div><h1><input type="text" id="epTitle" value="' + esc(e.title || '') + '" placeholder="Titre de l\'épisode" style="font:inherit;background:none;border:0;padding:0;width:min(640px,60vw);color:var(--ink)"></h1>' +
-      '<p>' + (e.logline ? esc(e.logline) : 'Choisis le format et le drama, puis laisse ChatGPT écrire les ' + N + ' clips. Tout reste modifiable.') + '</p></div>' +
-      '<div class="row"><span class="pill">⏱️ ' + (N * P.CLIP_SEC) + ' s · ' + N + ' clips de ' + P.CLIP_SEC + ' s</span>' + (clips.length ? '<span class="pill ' + (verified === clips.length ? 'ok' : 'warn') + '">✓ ' + verified + '/' + clips.length + ' vérifiés</span>' : '') + '</div></div>';
+      '<p>' + (e.logline ? esc(e.logline) : (k === 'astuce' ? 'Écris l\'astuce, puis choisis une façon de la raconter : ChatGPT écrit les ' + N + ' scènes.' : 'Remplis la recette ou l\'idée : ChatGPT propose 3 histoires avec un drama, tu choisis, il écrit les ' + N + ' scènes.')) + '</p></div>' +
+      '<div class="row"><span class="pill">⏱️ ' + (N * P.CLIP_SEC) + ' s · ' + N + ' scènes de ' + P.CLIP_SEC + ' s</span>' + (clips.length ? '<span class="pill ' + (verified === clips.length ? 'ok' : 'warn') + '">✓ ' + verified + '/' + clips.length + ' vérifiés</span>' : '') + '</div></div>';
 
-    // ---- le pitch (replié sous le storyboard quand il existe déjà)
+    // ---- 1 · L'idée (repliée sous le storyboard quand il existe déjà)
+    const astuce = k === 'astuce';
+    const lab = (t) => '<span class="tiny muted" style="font-weight:800;letter-spacing:.06em">' + t + '</span>';
     let pitch = '<div class="pitch"><div class="glass pad col">' +
-      '<div class="row" style="justify-content:space-between"><h3>🎯 Le pitch</h3><div class="seg" id="kindSeg">' + Object.entries(P.KINDS).map(([kk, x]) => '<button data-kind="' + kk + '" class="' + (k === kk ? 'on' : '') + '">' + x.icon + ' ' + x.label + '</button>').join('') + '</div></div>' +
-      '<div class="col" style="gap:8px"><span class="tiny muted" style="font-weight:800;letter-spacing:.06em">LE DRAMA DU HOOK (0 → 6 s)</span><div class="chips" id="dramaChips">' + Object.entries(P.DRAMAS).map(([kk, x]) => '<button class="chip' + ((e.drama || 'auto') === kk ? ' on' : '') + '" data-drama="' + kk + '" title="' + esc(x.rule) + '"><span class="e">' + x.icon + '</span>' + x.label + '</button>').join('') + '</div></div>' +
-      '<div class="col" style="gap:8px"><span class="tiny muted" style="font-weight:800;letter-spacing:.06em">LE TYPE DE HOOK (0 → 2 s)</span><div class="chips" id="hookChips">' + Object.entries(P.HOOKS).map(([kk, x]) => '<button class="chip' + ((e.hook || 'auto') === kk ? ' on' : '') + '" data-hook="' + kk + '" title="' + esc(x.rule) + '"><span class="e">' + x.icon + '</span>' + x.label + '</button>').join('') + '</div></div>' +
-      '<div class="row" style="gap:22px"><div class="col" style="gap:8px"><span class="tiny muted" style="font-weight:800;letter-spacing:.06em">TON</span><div class="seg" id="toneSeg">' + Object.entries(P.TONES).map(([kk, x]) => '<button data-tone="' + kk + '" class="' + ((e.tone || 'comique') === kk ? 'on' : '') + '">' + x.label + '</button>').join('') + '</div></div>' +
-      '<div class="col" style="gap:8px"><span class="tiny muted" style="font-weight:800;letter-spacing:.06em">INTENSITÉ</span><div class="intens" id="intens">' + [1, 2, 3].map(n => '<button data-int="' + n + '" class="' + ((Number(e.intensity) || 2) >= n ? 'on' : '') + '" title="' + esc(P.INTENSITY[n]) + '">🔥</button>').join('') + '</div></div>' +
-      '<div class="col" style="gap:8px"><span class="tiny muted" style="font-weight:800;letter-spacing:.06em">DURÉE</span><div class="seg" id="nSeg">' + [4, 5, 6].map(n => '<button data-n="' + n + '" class="' + (P.nClips(e) === n ? 'on' : '') + '">' + (n * P.CLIP_SEC) + ' s</button>').join('') + '</div></div>' +
-      '<div class="col" style="gap:8px"><span class="tiny muted" style="font-weight:800;letter-spacing:.06em">VOIX OFF</span><button class="chip' + (e.voiceOver ? ' on' : '') + '" data-act="toggleVo" title="Une voix off anglaise explique, Basil et Coco jouent en mime">🎙️ ' + (e.voiceOver ? 'Voix off anglaise' : 'Sans voix') + '</button></div></div>' +
-      '<label class="f"><span>Idées, consignes <span class="h">(facultatif : le gag, le lieu, ce qu\'il ne faut pas oublier)</span></span><textarea id="epNotes" rows="2" placeholder="Ex. Coco veut goûter la pâte crue, Basil l\'en empêche…">' + esc(e.notes || '') + '</textarea></label>' +
-      '<div class="row"><button class="btn gold big" data-act="genSb"' + (S.busy.sb ? ' disabled' : '') + '>' + (S.busy.sb ? '<span class="spin"></span> ChatGPT écrit le storyboard…' : '✨ ' + (clips.length ? 'Réécrire' : 'Écrire') + ' le storyboard') + '</button>' +
-      '<button class="btn" data-act="ideas"' + (S.busy.ideas ? ' disabled' : '') + '>' + (S.busy.ideas ? '<span class="spin"></span> Idées…' : '🔥 Idées de drama') + '</button>' +
+      '<div class="row" style="justify-content:space-between"><h3>1 · L\'idée</h3><div class="seg" id="kindSeg">' + Object.entries(P.KINDS).map(([kk, x]) => '<button data-kind="' + kk + '" class="' + (k === kk ? 'on' : '') + '">' + x.icon + ' ' + x.label + '</button>').join('') + '</div></div>' +
+      (astuce ? '<p class="small muted">Astuce : droit à l\'essentiel. Le hook montre le problème (« ta mayonnaise tranche ? »), Basil apporte la solution.</p>'
+        : '<div class="col" style="gap:8px">' + lab('LE DRAMA (FACULTATIF)') + '<div class="chips" id="dramaChips">' + Object.entries(P.DRAMAS).map(([kk, x]) => '<button class="chip' + ((e.drama || 'auto') === kk ? ' on' : '') + '" data-drama="' + kk + '" title="' + esc(x.rule) + '"><span class="e">' + x.icon + '</span>' + x.label + '</button>').join('') + '</div></div>') +
+      '<div class="row" style="gap:22px">' +
+      '<div class="col" style="gap:8px">' + lab('DURÉE') + '<div class="seg" id="nSeg">' + P.durations(e).map(n => '<button data-n="' + n + '" class="' + (P.nClips(e) === n ? 'on' : '') + '">' + (n * P.CLIP_SEC >= 60 ? (n * P.CLIP_SEC / 60).toFixed(n * P.CLIP_SEC % 60 ? 1 : 0).replace('.', ',') + ' min' : n * P.CLIP_SEC + ' s') + ' · ' + n + ' scènes</button>').join('') + '</div></div>' +
+      '<div class="col" style="gap:8px">' + lab('VOIX OFF') + '<button class="chip' + (e.voiceOver ? ' on' : '') + '" data-act="toggleVo" title="ChatGPT écrit une phrase anglaise par scène ; la voix est fabriquée ensuite dans Montage">🎙️ ' + (e.voiceOver ? 'Voix off anglaise' : 'Sans voix') + '</button></div></div>' +
+      refsPicker(e) +
+      '<label class="f"><span>Consignes <span class="h">(facultatif)</span></span><textarea id="epNotes" rows="2" placeholder="' + (astuce ? 'Ex. pour les gens qui ratent toujours leur mayo' : 'Ex. Coco veut goûter la pâte crue, Basil l\'en empêche…') + '">' + esc(e.notes || '') + '</textarea></label>' +
+      '<div class="row"><button class="btn gold big" data-act="ideas"' + (S.busy.ideas ? ' disabled' : '') + '>' + (S.busy.ideas ? '<span class="spin"></span> ChatGPT écrit 3 propositions…' : '💡 ' + (astuce ? '3 façons de la raconter' : '3 propositions d\'histoire')) + '</button>' +
+      '<button class="btn" data-act="genSb"' + (S.busy.sb ? ' disabled' : '') + '>' + (S.busy.sb ? '<span class="spin"></span> Écriture des prompts…' : '✨ ' + (clips.length ? 'Réécrire' : 'Écrire') + ' les prompts directement') + '</button>' +
       '<button class="btn ghost sm" data-act="copySbPrompt" title="Pour le coller toi-même dans ChatGPT">Copier le prompt</button><button class="btn ghost sm" data-act="pasteSb">Coller une réponse</button></div>' +
       '</div>';
-    // ---- recette / idées
     pitch += '<div class="glass pad col">';
-    if (false) {
-    } else if (k === 'recette') {
+    if (k === 'recette') {
       pitch += '<h3>🧾 La recette</h3><div class="grid2"><label class="f">Ingrédients<textarea id="epIng" rows="6" placeholder="200 g de farine&#10;2 œufs…">' + esc(e.ingredients || '') + '</textarea></label><label class="f">Étapes<textarea id="epSteps" rows="6" placeholder="Une étape par ligne">' + esc(e.steps || '') + '</textarea></label></div><p class="tiny muted">Vide ? ChatGPT propose une vraie recette de chef.</p>';
     } else {
-      pitch += '<h3>' + (k === 'astuce' ? '💡 L\'astuce' : '📖 L\'histoire') + '</h3><label class="f">' + (k === 'astuce' ? 'Quelle astuce, et quel problème elle résout' : 'L\'idée de départ') + '<textarea id="epSteps" rows="7">' + esc(e.steps || '') + '</textarea></label>';
+      pitch += '<h3>' + (astuce ? '💡 L\'astuce' : '📖 L\'histoire') + '</h3><label class="f">' + (astuce ? 'L\'astuce, en une ou deux phrases' : 'L\'idée de départ') + '<textarea id="epSteps" rows="7" placeholder="' + (astuce ? 'Ex. Pour peler une tomate : 20 s dans l\'eau bouillante, puis dans l\'eau glacée, la peau s\'enlève toute seule.' : '') + '">' + esc(e.steps || '') + '</textarea></label>';
     }
     pitch += '</div></div>';
     pitch += ideasBoard(e);
 
     // ---- frise + carrousel 3D
-    if (!clips.length) h += pitch;
-    if (clips.length) {
-      h += '<div class="timeline" id="timeline">' + clips.map((c, i) => '<div class="sg' + (i === 0 ? ' drama' : '') + (i === S.sel ? ' on' : '') + '" data-sel="' + i + '" style="--fill:' + (c.ok ? 1 : 0) + '"><span>' + (i === 0 ? '💥 HOOK' : 'Clip ' + (i + 1)) + '</span></div>').join('') +
-        clips.map((_, i) => '<span class="tk" style="left:' + (i / clips.length * 100) + '%">' + (i * P.CLIP_SEC) + 's</span>').join('') + '<span class="tk" style="left:100%">' + (clips.length * P.CLIP_SEC) + 's</span></div>';
-      h += '<div class="flow" id="flow"><button class="btn icon nav3d l" data-act="prev" aria-label="Clip précédent">‹</button><button class="btn icon nav3d r" data-act="next" aria-label="Clip suivant">›</button>' +
-        clips.map((c, i) => {
-          const m = S.media && S.media.clips[i]; const img = m && m.kept;
-          const w = P.checkClip(e, i);
-          return '<div class="card3d" data-sel="' + i + '"><div class="face"><div class="thumb' + (img ? '' : ' ph') + '" style="' + (img ? 'background-image:url(\'' + src(img) + '\')' : '') + '">' + (img ? '' : (i === 0 ? '💥' : (P.KINDS[k] || {}).icon)) + '<span class="tcode">' + P.tc(i) + '</span><span class="num">' + (i + 1) + '</span></div>' +
-            '<div class="body"><div class="row" style="gap:6px">' + (i === 0 ? '<span class="pill drama">HOOK</span>' : '') + (c.ok ? '<span class="pill ok">✓ vérifié</span>' : w.length ? '<span class="pill warn">' + w.length + ' point' + (w.length > 1 ? 's' : '') + '</span>' : '<span class="pill">à vérifier</span>') + (c.bubble ? '<span class="pill">' + esc(c.bubble) + '</span>' : '') + '</div><b>' + esc(c.title || 'Clip ' + (i + 1)) + '</b><p>' + esc(c.action || c.image || '') + '</p></div></div></div>';
-        }).join('') + '</div>';
-      h += editor(e, S.sel);
-      h += '<details class="glass pad" style="margin-top:18px"' + (S.pitchOpen ? ' open' : '') + ' id="pitchBox"><summary style="cursor:pointer;font-family:var(--f-display);font-size:1.15rem;font-weight:800">🎯 Pitch, drama et réécriture complète</summary><div style="margin-top:14px">' + pitch + '</div></details>';
-    } else {
-      h += '<div class="empty" style="margin-top:22px"><div style="font-size:46px">🎞️</div><h3>Le storyboard apparaîtra ici</h3><p>' + N + ' cartes en 3D, une par clip de 6 s, avec le hook en premier.</p></div>';
-    }
+    if (!clips.length) { h += pitch; h += '<div class="empty" style="margin-top:22px"><div style="font-size:46px">🎞️</div><h3>3 · L\'histoire complète apparaîtra ici</h3><p>' + N + ' scènes de 6 s : ce qui se passe, la bulle' + (e.voiceOver ? ', la voix off et son moment' : '') + ', le prompt image (ChatGPT) et le prompt vidéo (Grok). Tout est modifiable.</p></div>'; return h; }
+    // ---- l'histoire complète : toutes les scènes visibles d'un coup
+    h += '<div class="row" style="margin:-6px 0 14px;gap:8px">' +
+      '<button class="btn gold big" data-act="validateSb">✅ Valider le storyboard · générer les ' + clips.length + ' images</button>' +
+      '<button class="btn" data-act="review"' + (S.busy.review ? ' disabled' : '') + '>' + (S.busy.review ? '<span class="spin"></span> Relecture…' : '🔎 Faire relire par ChatGPT') + '</button>' +
+      '<button class="btn ghost" data-act="togglePitch">' + (S.pitchOpen ? '✕ Fermer l\'idée' : '✏️ Changer l\'idée / tout réécrire') + '</button></div>';
+    if (S.pitchOpen) h += '<div style="margin-bottom:18px">' + pitch + '</div>';
+    h += '<div class="timeline" id="timeline">' + clips.map((c, i) => '<a class="sg' + (i === 0 ? ' drama' : '') + '" href="#sc' + i + '" style="--fill:' + (c.ok ? 1 : 0) + '"><span>' + (i === 0 ? (k === 'astuce' ? '❓ PROBLÈME' : '💥 HOOK') : 'Scène ' + (i + 1)) + '</span></a>').join('') +
+      clips.map((_, i) => '<span class="tk" style="left:' + (i / clips.length * 100) + '%">' + (i * P.CLIP_SEC) + 's</span>').join('') + '<span class="tk" style="left:100%">' + (clips.length * P.CLIP_SEC) + 's</span></div>';
+    h += '<div class="script">' + clips.map((c, i) => sceneCard(e, c, i)).join('') + '</div>';
     return h;
   }
 
-  // Tableau d'idées de drama (gardé dans l'épisode, donc partagé avec ton pote)
+  // Références de l'épisode (Bibliothèque) : par défaut tous les personnages et le 1er décor
+  function refsPicker(e) {
+    const P_ = S.lib.personnages || [], D = S.lib.decors || [];
+    if (!P_.length && !D.length) return '<p class="tiny muted">🧸 Ajoute Basil, Coco et la cuisine dans Bibliothèque : ils seront joints à chaque image.</p>';
+    const chars = e.chars && e.chars.length ? e.chars : P_.map(x => x.name); const decor = e.decor || (D[0] || {}).name;
+    return '<div class="col" style="gap:8px"><span class="tiny muted" style="font-weight:800;letter-spacing:.06em">RÉFÉRENCES DE L\'ÉPISODE</span><div class="chips">' +
+      P_.map(x => '<button class="chip refchip' + (chars.includes(x.name) ? ' on' : '') + '" data-refchar="' + esc(x.name) + '"><img src="' + src(x.file) + '" alt="">' + esc(x.name) + '</button>').join('') +
+      D.map(x => '<button class="chip refchip' + (decor === x.name ? ' on' : '') + '" data-refdecor="' + esc(x.name) + '"><img src="' + src(x.file) + '" alt="">🏡 ' + esc(x.name) + '</button>').join('') + '</div></div>';
+  }
+
+  // Une scène complète : histoire, bulle, voix off (avec son moment), prompt image et prompt Grok
+  function sceneCard(e, c, i) {
+    const w = P.checkClip(e, i); const words = (c.grok || '').split(/\s+/).filter(Boolean).length; const astuce = e.kind === 'astuce';
+    const t0 = i * P.CLIP_SEC; const vd = (e.voDur || {})[i];
+    return '<section class="scene3d" id="sc' + i + '" style="animation-delay:' + Math.min(i, 8) * 70 + 'ms">' +
+      '<div class="sc-side"><span class="sc-n">' + (i + 1) + '</span><span class="sc-t">' + P.tc(i) + '</span>' + (i === 0 ? '<span class="pill drama">' + (astuce ? 'PROBLÈME' : 'HOOK') + '</span>' : '') +
+      '<label class="chip' + (c.ok ? ' on' : '') + '" style="padding:5px 10px;margin-top:auto"><input type="checkbox" data-ok="' + i + '" ' + (c.ok ? 'checked' : '') + ' style="accent-color:var(--basil)"> OK</label></div>' +
+      '<div class="sc-main">' +
+        '<input class="sc-title" type="text" data-cf="title" data-i="' + i + '" value="' + esc(c.title) + '" placeholder="Titre de la scène">' +
+        '<textarea class="sc-action" data-cf="action" data-i="' + i + '" rows="2" placeholder="Ce qui se passe">' + esc(c.action) + '</textarea>' +
+        '<div class="sc-tags"><label class="tag">💬<input type="text" data-cf="bubble" data-i="' + i + '" value="' + esc(c.bubble) + '" placeholder="' + (astuce ? 'pas de bulle' : 'bulle : 🧈 120 g') + '"></label>' +
+        (e.voiceOver ? '<label class="tag vo">🎙️ <span class="tiny">' + (t0 + 0.25).toFixed(2).replace('.', ',') + ' s' + (vd ? ' → ' + (t0 + 0.25 + vd).toFixed(1).replace('.', ',') + ' s' : '') + '</span><input type="text" data-cf="vo" data-i="' + i + '" value="' + esc(c.vo || '') + '" placeholder="voix off en anglais"><button class="btn sm ghost" data-vo="' + i + '" title="Écouter">' + (S.busy['vo' + i] ? '<span class="spin"></span>' : '▶') + '</button></label>' : '') +
+        '<label class="tag">🔊<input type="text" data-cf="sfx" data-i="' + i + '" value="' + esc(c.sfx) + '" placeholder="bruitage"></label></div>' +
+        '<div class="sc-prompts"><label class="f"><span>🖼️ Image · ChatGPT <span class="h">(français)</span></span><textarea data-cf="image" data-i="' + i + '" rows="4">' + esc(c.image) + '</textarea></label>' +
+        '<label class="f"><span>🎥 Vidéo · Grok <span class="h">(anglais, 6 s · ' + words + ' mots)</span></span><textarea class="mono" data-cf="grok" data-i="' + i + '" rows="4">' + esc(c.grok) + '</textarea></label></div>' +
+        '<div class="row" style="gap:6px">' + (w.length ? w.map(x => '<span class="pill warn">⚠️ ' + esc(x) + '</span>').join('') : '<span class="pill ok">✓ rien à corriger</span>') + '<span style="flex:1"></span>' +
+          (i === 0 ? '<button class="btn sm gold" data-act="hooks"' + (S.busy.hooks ? ' disabled' : '') + '>' + (S.busy.hooks ? '<span class="spin"></span>' : '🎣') + ' 3 autres ' + (astuce ? 'débuts' : 'hooks') + '</button>' : '') +
+          '<input type="text" data-rwi="' + i + '" placeholder="Que changer ?" style="width:170px;padding:6px 10px"><button class="btn sm" data-rw="' + i + '"' + (S.busy.rw ? ' disabled' : '') + '>' + (S.busy.rw === i + 1 ? '<span class="spin"></span>' : '↻') + ' Réécrire</button>' +
+          '<button class="btn sm ghost" data-cpimg="' + i + '">Copier image</button><button class="btn sm ghost" data-cpgrok="' + i + '">Copier Grok</button></div>' +
+      '</div></section>';
+  }
+
+  // 2 · Les propositions écrites (gardées dans l'épisode, donc partagées avec ton pote)
   function ideasBoard(e) {
-    const L = Array.isArray(e.ideas) ? e.ideas : [];
-    if (!L.length && !S.busy.ideas) return '<div class="glass pad row" style="margin-top:18px;justify-content:space-between"><div><h3>🔥 Idées de drama</h3><p class="small muted">ChatGPT propose 8 dramas tirés de la recette, chacun avec un hook de fou. Tu choisis, ça règle le drama, le hook et le ton.</p></div><button class="btn gold" data-act="ideas">🔥 Trouver des dramas</button></div>';
-    const lv = { facile: ['ok', 'Facile'], fou: ['bad', 'Fou'], suspense: ['warn', 'Suspense'] };
-    return '<div class="glass pad col" style="margin-top:18px"><div class="row" style="justify-content:space-between"><div><h3>🔥 Idées de drama</h3><p class="small muted">Clique une idée : elle règle le drama, le type de hook, le ton et les consignes. Ensuite « Écrire le storyboard ».</p></div><div class="row"><button class="btn" data-act="ideas"' + (S.busy.ideas ? ' disabled' : '') + '>' + (S.busy.ideas ? '<span class="spin"></span> ChatGPT cherche…' : '🔥 8 autres idées') + '</button>' + (L.length ? '<button class="btn ghost sm" data-act="ideasClear">Effacer</button>' : '') + '</div></div>' +
-      (S.busy.ideas && !L.length ? '<div class="tiles">' + Array.from({ length: 8 }, () => '<div class="tile run" style="aspect-ratio:4/3"><div class="bars"><i></i><i></i><i></i></div></div>').join('') + '</div>' :
-      '<div class="ideas">' + L.map((x, i) => { const l = lv[x.level] || ['', x.level || '']; const on = e.ideaPick === i;
-        return '<button class="idea tilt' + (on ? ' on' : '') + '" data-idea="' + i + '" style="animation-delay:' + (i * 50) + 'ms"><div class="row" style="gap:6px"><span class="pill drama">' + ((P.DRAMAS[x.drama] || P.DRAMAS.auto).icon) + ' ' + esc((P.DRAMAS[x.drama] || P.DRAMAS.auto).label) + '</span>' + (P.HOOKS[x.hookType] ? '<span class="pill">' + P.HOOKS[x.hookType].icon + ' ' + esc(P.HOOKS[x.hookType].label) + '</span>' : '') + (l[1] ? '<span class="pill ' + l[0] + '">' + esc(l[1]) + '</span>' : '') + '</div>' +
-          '<b>' + esc(x.title) + '</b><span class="hk">🎬 ' + esc(x.hook) + '</span><span class="small muted">' + esc(x.pitch) + '</span>' + (x.why ? '<span class="tiny" style="color:var(--gold);font-weight:800">⚡ ' + esc(x.why) + '</span>' : '') + (on ? '<span class="pill ok" style="align-self:flex-start">✓ choisie</span>' : '') + '</button>'; }).join('') + '</div>') + '</div>';
+    const L = Array.isArray(e.ideas) ? e.ideas : []; const astuce = e.kind === 'astuce';
+    if (!L.length && !S.busy.ideas) return '';
+    return '<div class="glass pad col" style="margin-top:18px"><div class="row" style="justify-content:space-between"><div><h3>2 · Choisis une proposition</h3><p class="small muted">Chaque proposition raconte la vidéo scène par scène. Clique « Choisir » : ChatGPT écrit alors tous les prompts à partir de celle-ci.</p></div><div class="row"><button class="btn" data-act="ideas"' + (S.busy.ideas ? ' disabled' : '') + '>' + (S.busy.ideas ? '<span class="spin"></span> ChatGPT écrit…' : '💡 3 autres') + '</button>' + (L.length ? '<button class="btn ghost sm" data-act="ideasClear">Effacer</button>' : '') + '</div></div>' +
+      (S.busy.ideas && !L.length ? '<div class="ideas">' + [0, 1, 2].map(() => '<div class="tile run" style="aspect-ratio:auto;min-height:260px"><div class="bars"><i></i><i></i><i></i></div></div>').join('') + '</div>' :
+      '<div class="ideas">' + L.map((x, i) => { const on = e.ideaPick === i; const dr = P.DRAMAS[x.drama];
+        return '<div class="idea tilt' + (on ? ' on' : '') + '" style="animation-delay:' + (i * 60) + 'ms">' + (dr && !astuce ? '<div class="row" style="gap:6px"><span class="pill drama">' + dr.icon + ' ' + esc(dr.label) + '</span></div>' : '') +
+          '<b>' + esc(x.title) + '</b><span class="hk">🎬 Hook : ' + esc(x.hook) + '</span>' +
+          '<ol class="scenes">' + (x.scenes || []).map((t, k) => '<li><span class="tc">' + (k * P.CLIP_SEC) + 's</span>' + esc(t) + '</li>').join('') + '</ol>' +
+          (x.why ? '<span class="tiny" style="color:var(--gold);font-weight:800">⚡ ' + esc(x.why) + '</span>' : '') +
+          '<button class="btn ' + (on ? 'green' : 'gold') + '" data-idea="' + i + '"' + (S.busy.sb ? ' disabled' : '') + '>' + (on && S.busy.sb ? '<span class="spin"></span> Écriture des prompts…' : on ? '✓ Choisie · réécrire les prompts' : 'Choisir et écrire les prompts') + '</button></div>'; }).join('') + '</div>') + '</div>';
   }
 
   function editor(e, i) {
@@ -268,8 +296,8 @@
     if (!clips.length) return '<div class="empty"><div style="font-size:46px">📝</div><h2>Écris d\'abord le storyboard</h2><button class="btn gold" data-go="storyboard">Aller au storyboard</button></div>';
     const missing = clips.map((_, i) => i).filter(i => !(S.media && S.media.clips[i] && S.media.clips[i].kept));
     const libOk = S.lib.personnages.length > 0;
-    let h = '<div class="head"><div><div class="kicker">' + esc(tag(e)) + ' · Images</div><h1>Les images <span class="k">ChatGPT</span></h1><p>Une image par clip. Chaque proposition arrive ici : <b>✓</b> on garde, <b>✕</b> on supprime, <b>↻</b> ChatGPT en refait une. L\'image gardée sert de référence au clip suivant.</p></div>' +
-      '<div class="row"><button class="btn gold big" data-act="genAll"' + (!missing.length ? ' disabled' : '') + '>🖼️ Générer ' + (missing.length === clips.length ? 'les ' + clips.length + ' images' : 'les ' + missing.length + ' manquantes') + '</button></div></div>';
+    let h = '<div class="head"><div><div class="kicker">' + esc(tag(e)) + ' · Images</div><h1>Les images <span class="k">ChatGPT</span></h1><p>Une image par scène, avec Basil, Coco et le décor joints. Chaque image arrive ici : <b>✓</b> on la garde, <b>↻</b> on l\'enlève et ChatGPT en refait une avec le même prompt. L\'image gardée sert de référence à la scène suivante.</p></div>' +
+      '<div class="row">' + (missing.length ? '<button class="btn gold big" data-act="genAll">🖼️ Générer ' + (missing.length === clips.length ? 'les ' + clips.length + ' images' : 'les ' + missing.length + ' manquantes') + '</button>' : '<button class="btn gold big" data-act="validateImgs">✅ Valider les images · passer aux vidéos</button>') + '</div></div>';
     if (!libOk) h += '<div class="note" style="margin-bottom:16px">🧸 <span>Ajoute les images de référence de Basil, Coco et du décor dans <b>Bibliothèque</b> : elles sont jointes à chaque demande pour que les personnages restent identiques.</span></div>';
     h += queueTiles();
     h += '<div class="stations">' + clips.map((c, i) => {
@@ -278,7 +306,7 @@
       return '<div class="station glass tilt" style="animation-delay:' + (i * 70) + 'ms"><div class="top"><span class="pill' + (i === 0 ? ' drama' : '') + '">' + (i === 0 ? 'HOOK' : i + 1) + '</span><b>' + esc(c.title || 'Clip ' + (i + 1)) + '</b></div>' +
         (() => { const last = m.candidates[m.candidates.length - 1]; const show = m.kept || last;
           return '<div class="frame' + (m.kept ? ' kept' : '') + (running ? ' loading' : '') + '" ' + (show ? 'data-zoom="' + esc(show) + '"' : '') + '>' + (m.kept ? '<img src="' + src(m.kept) + '" alt=""><span class="badge pill ok">✓ gardée</span>' : last ? '<img src="' + src(last) + '" alt="" style="opacity:.8"><span class="badge pill warn">à valider ↓</span>' : (running ? '<span>ChatGPT dessine…</span>' : '<span>Pas encore d\'image</span>')) + '</div>'; })() +
-        (m.candidates.length ? '<div class="tiny muted" style="font-weight:800">À VALIDER (' + m.candidates.length + ')</div><div class="fan">' + m.candidates.map((f, k) => '<div class="cand" style="animation-delay:' + (k * 80) + 'ms" data-zoom="' + esc(f) + '"><img src="' + src(f) + '" alt=""><div class="acts"><button class="k" data-keep="' + i + '" data-f="' + esc(f) + '" title="Garder">✓</button><button class="d" data-del="' + esc(f) + '" title="Supprimer">✕</button></div></div>').join('') + '</div>' : '') +
+        (m.candidates.length ? '<div class="tiny muted" style="font-weight:800">À VALIDER (' + m.candidates.length + ')</div><div class="fan">' + m.candidates.map((f, k) => '<div class="cand" style="animation-delay:' + (k * 80) + 'ms" data-zoom="' + esc(f) + '"><img src="' + src(f) + '" alt=""><div class="acts"><button class="k" data-keep="' + i + '" data-f="' + esc(f) + '" title="Garder">✓</button><button class="d" data-redo="' + i + '" data-f="' + esc(f) + '" title="Refaire : enlève celle-ci et en demande une autre">↻</button></div></div>').join('') + '</div>' : '') +
         '<div class="row"><button class="btn sm" data-regen="' + i + '">↻ ' + (m.kept || m.candidates.length ? 'Régénérer' : 'Générer') + '</button><button class="btn sm ghost" data-imp="' + i + '">Importer</button><button class="btn sm ghost" data-cpimg="' + i + '">Copier le prompt</button></div></div>';
     }).join('') + '</div>';
     return h;
@@ -352,49 +380,58 @@
   function after() {
     tiltAll(document);
     if ($('#flow')) layoutFlow();
+    // Propositions d'histoire lancées toutes seules (recette et histoire), une seule fois par épisode
+    const e0 = ep();
+    if (S.view === 'storyboard' && e0 && e0.kind !== 'astuce' && !(e0.clips || []).length && !(e0.ideas || []).length && !e0.autoIdeas && !S.busy.ideas && (e0.title || e0.steps || e0.ingredients) && wvId('chatgpt')) {
+      patch({ autoIdeas: true }, true); setTimeout(() => { const b = $('[data-act="ideas"]'); if (b) b.click(); }, 400);
+    }
     const pb = $('#pitchBox'); if (pb) pb.addEventListener('toggle', () => { S.pitchOpen = pb.open; });
     $$('video[data-hover]').forEach(v => { v.addEventListener('mouseenter', () => v.play().catch(() => {})); v.addEventListener('mouseleave', () => v.pause()); });
   }
 
   // ------------------------------------------------------------------ actions
   async function genStoryboard(fix) {
-    const e = ep(); S.busy.sb = true; soft();
+    const e = ep(); if (S.busy.sb) return; S.busy.sb = true; soft();
     try {
-      const text = await ask(P.storyboardPrompt(e, { fix }), 'Storyboard · ' + (e.title || ''));
+      const text = await ask(P.storyboardPrompt(e, { fix }), 'Storyboard · ' + (e.title || ''), 'storyboard', P.nClips(e));
       applyStoryboard(text);
     } catch (x) { err(x); }
     S.busy.sb = false; soft();
   }
   function applyStoryboard(text) {
-    const r = P.parseJson(text);
-    if (!r || !Array.isArray(r.clips) || !r.clips.length) throw new Error('Storyboard incomplet dans la réponse');
+    const r = P.parseStoryboard(text);
+    if (!r.clips.length) throw new Error('Storyboard incomplet dans la réponse');
     const e = ep();
-    patch({ clips: r.clips.map(P.normClip), logline: String(r.logline || ''), title: e.title || String(r.title || '') }, true);
-    S.sel = 0; toast('Storyboard prêt : ' + r.clips.length + ' clips ✓' + (r.changes ? ' · ' + r.changes : ''));
+    patch({ clips: r.clips, logline: r.logline, title: e.title || r.title }, true);
+    S.sel = 0; toast('Storyboard prêt : ' + r.clips.length + ' scènes ✓' + (r.changes ? ' · ' + r.changes : ''));
   }
 
   document.addEventListener('click', async (ev) => {
-    const t = ev.target.closest('[data-go],[data-open],[data-act],[data-sel],[data-kind],[data-drama],[data-tone],[data-int],[data-n],[data-idea],[data-hook],[data-vo],[data-impvo],[data-voice],[data-pickhook],[data-quick],[data-keep],[data-del],[data-regen],[data-imp],[data-cpimg],[data-zoom],[data-target],[data-cpgrok],[data-impclip],[data-delclip],[data-showimg],[data-libadd],[data-librm],[data-cancel],[data-showfile],[data-ai]');
+    const t = ev.target.closest('[data-go],[data-open],[data-act],[data-sel],[data-kind],[data-drama],[data-tone],[data-int],[data-n],[data-idea],[data-hook],[data-rw],[data-refchar],[data-refdecor],[data-vo],[data-impvo],[data-voice],[data-pickhook],[data-quick],[data-keep],[data-del],[data-redo],[data-regen],[data-imp],[data-cpimg],[data-zoom],[data-target],[data-cpgrok],[data-impclip],[data-delclip],[data-showimg],[data-libadd],[data-librm],[data-cancel],[data-showfile],[data-ai]');
     if (!t || t.closest('.modal')) return;
     const d = t.dataset; const e = ep();
     try {
       if (d.go) { S.view = d.go; if (['images', 'videos', 'montage', 'storyboard'].includes(d.go)) await loadMedia(); if (d.go === 'library' || d.go === 'images') await loadLib(); return render(); }
-      if (d.open) { S.epId = d.open; S.view = 'storyboard'; S.sel = 0; S.ideas = []; await loadMedia(); return render(); }
+      if (d.open) { S.epId = d.open; S.view = 'storyboard'; S.sel = 0; await loadMedia(); await loadLib(); return render(); }
       if (d.ai) { S.ai = d.ai; return dockSync(); }
       if (d.sel != null && !d.act) { S.sel = Number(d.sel); if (ev.target.closest('#flow')) { layoutFlow(); $('#editor').outerHTML = editor(e, S.sel); $$('#timeline .sg').forEach((x, k) => x.classList.toggle('on', k === S.sel)); saveUI(); return; } return soft(); }
-      if (d.kind && e && S.view === 'storyboard') { patch({ kind: d.kind }); return soft(); }
+      if (d.kind && e && S.view === 'storyboard') { patch({ kind: d.kind, nClips: P.nClips({ kind: d.kind, nClips: e.nClips }) }); return soft(); }
       if (d.drama) { patch({ drama: d.drama }); return soft(); }
       if (d.tone) { patch({ tone: d.tone }); return soft(); }
       if (d.int) { patch({ intensity: Number(d.int) }); return soft(); }
       if (d.n) { patch({ nClips: Number(d.n) }); return soft(); }
-      if (d.idea != null) { const n = Number(d.idea); const x = e.ideas[n]; patch({ ideaPick: n, drama: P.DRAMAS[x.drama] ? x.drama : 'auto', hook: P.HOOKS[x.hookType] ? x.hookType : 'auto', tone: P.TONES[x.tone] ? x.tone : e.tone, notes: 'Idée : ' + x.title + '\nHook (0–2 s) : ' + x.hook + '\nDrama : ' + x.pitch }); toast('Idée choisie : « Écrire le storyboard » ✨'); return soft(); }
+      if (d.idea != null) { const n = Number(d.idea); const x = e.ideas[n]; patch({ ideaPick: n, title: e.title ? e.title : x.title, drama: P.DRAMAS[x.drama] ? x.drama : e.drama, outline: 'Titre : ' + x.title + '\nHook (0–2 s) : ' + x.hook + '\n' + (x.scenes || []).map((t, k) => 'Scène ' + (k + 1) + ' (' + P.tc(k) + ') : ' + t).join('\n') }, true); return genStoryboard(); }
       if (d.hook) { patch({ hook: d.hook }); return soft(); }
+      if (d.refchar) { const all = (S.lib.personnages || []).map(x => x.name); let cur = e.chars && e.chars.length ? e.chars.slice() : all.slice(); cur = cur.includes(d.refchar) ? cur.filter(x => x !== d.refchar) : cur.concat(d.refchar); patch({ chars: cur.length ? cur : all }); return soft(); }
+      if (d.refdecor) { patch({ decor: d.refdecor }); return soft(); }
+      if (d.rw != null) { S.sel = Number(d.rw); const inp = $('[data-rwi="' + d.rw + '"]'); return rewrite(inp ? inp.value : ''); }
       if (d.impvo != null) { const f = await bc.importVo(e.id, Number(d.impvo)); if (f) { await loadMedia(); toast('Voix du clip ' + (Number(d.impvo) + 1) + ' importée ✓'); soft(); } return; }
       if (d.vo != null) return speakClip(Number(d.vo), true);
       if (d.voice) { S.studio = await bc.setStudio({ voice: d.voice }); soft(); return previewVoice(d.voice); }
       if (d.quick) { $('#rwInstr').value = d.quick; return rewrite(); }
       if (d.keep != null) { await bc.keep(e.id, Number(d.keep), d.f); await loadMedia(); toast('Image gardée ✓'); return soft(); }
       if (d.del) { ev.stopPropagation(); await bc.discard(d.del); await loadMedia(); return soft(); }
+      if (d.redo != null) { ev.stopPropagation(); await bc.discard(d.f); await loadMedia(); soft(); return genImgs([Number(d.redo)], true); }
       if (d.regen != null) return genImgs([Number(d.regen)], true);
       if (d.imp != null) { await bc.importImage(e.id, Number(d.imp)); await loadMedia(); return soft(); }
       if (d.cpimg != null) return copy(P.imagePrompt(e, Number(d.cpimg), ['Basil', 'Coco', 'le décor']));
@@ -412,24 +449,31 @@
         case 'newEp': return newEpModal();
         case 'genSb': return genStoryboard();
         case 'ideas': {
+          if (S.busy.ideas) return;
           S.busy.ideas = true; soft();
-          try { const r = P.parseJson(await ask(P.ideasPrompt(e, (e.ideas || []).map(x => x.title)), 'Idées de drama')); const L = (r.ideas || []).filter(x => x && x.title).slice(0, 8); if (!L.length) throw new Error('Aucune idée dans la réponse'); patch({ ideas: L, ideaPick: null }, true); }
+          try { const L = P.parseProposals(await ask(P.ideasPrompt(e, (e.ideas || []).map(x => x.title)), 'Propositions', 'proposals', 3)).slice(0, 3); if (!L.length) throw new Error('Aucune proposition dans la réponse'); patch({ ideas: L, ideaPick: null }, true); }
           catch (x) { err(x); }
           S.busy.ideas = false; return soft();
         }
-        case 'rescue': return rescue();
-        case 'ideasClear': patch({ ideas: [], ideaPick: null }); return soft();
         case 'hooks': {
           S.busy.hooks = true; soft();
-          try { const r = P.parseJson(await ask(P.hooksPrompt(e), 'Hooks')); const L = (r.hooks || []).filter(x => x && x.image).slice(0, 3); if (!L.length) throw new Error('Aucun hook dans la réponse'); hooksModal(L); }
+          try { const L = P.parseHooks(await ask(P.hooksPrompt(e), 'Hooks', 'hooks', 3)).slice(0, 3); if (!L.length) throw new Error('Aucun hook dans la réponse'); hooksModal(L); }
           catch (x) { err(x); }
           S.busy.hooks = false; return soft();
         }
         case 'voAll': return speakAll();
+        case 'validateImgs': patch({ imgValidated: true }, true); S.view = 'videos'; await loadMedia(); toast('Images validées ✓ · place aux vidéos'); return render();
+        case 'togglePitch': S.pitchOpen = !S.pitchOpen; return soft();
+        case 'validateSb': {
+          patch({ sbValidated: true, clips: (e.clips || []).map(c => Object.assign({}, c, { ok: true })) }, true);
+          S.view = 'images'; await loadMedia(); await loadLib(); render();
+          const miss = (e.clips || []).map((_, i) => i).filter(i => !(S.media && S.media.clips[i] && (S.media.clips[i].kept || S.media.clips[i].candidates.length)));
+          if (miss.length) await genImgs(miss, false); return;
+        }
         case 'toggleVo': patch({ voiceOver: !e.voiceOver }); return soft();
         case 'copySbPrompt': return copy(P.storyboardPrompt(e));
         case 'pasteSb': {
-          const txt = await navigator.clipboard.readText().catch(() => '') || prompt('Colle la réponse de ChatGPT (le JSON) :') || '';
+          const txt = await navigator.clipboard.readText().catch(() => '') || prompt('Colle la réponse de ChatGPT :') || '';
           if (txt) { applyStoryboard(txt); soft(); } return;
         }
         case 'prev': S.sel = Math.max(0, S.sel - 1); layoutFlow(); $('#editor').outerHTML = editor(e, S.sel); $$('#timeline .sg').forEach((x, k) => x.classList.toggle('on', k === S.sel)); return saveUI();
@@ -437,7 +481,7 @@
         case 'rewrite': return rewrite();
         case 'review': {
           S.busy.review = true; soft();
-          try { applyStoryboard(await ask(P.reviewPrompt(e), 'Relecture')); } catch (x) { err(x); }
+          try { applyStoryboard(await ask(P.reviewPrompt(e), 'Relecture', 'storyboard', (e.clips || []).length)); } catch (x) { err(x); }
           S.busy.review = false; return soft();
         }
         case 'copyImg': return copy(P.imagePrompt(e, S.sel, ['Basil', 'Coco', 'le décor']));
@@ -468,21 +512,21 @@
 
   // Secours : récupère la réponse affichée dans ChatGPT et la range au bon endroit
   async function rescue() {
-    const e = ep(); const id = wvId('chatgpt'); if (!id) return toast('Ouvre le panneau ChatGPT');
-    const txt = await bc.gptLastText(id); let r;
-    try { r = P.parseJson(txt); } catch (_) { return toast('⚠️ Pas de réponse JSON complète dans ChatGPT pour l\'instant'); }
-    if (Array.isArray(r.ideas)) { patch({ ideas: r.ideas.filter(x => x && x.title).slice(0, 8), ideaPick: null }, true); S.busy.ideas = false; toast('Idées récupérées ✓'); }
-    else if (Array.isArray(r.hooks)) { S.busy.hooks = false; hooksModal(r.hooks.slice(0, 3)); }
-    else if (Array.isArray(r.clips)) { applyStoryboard(txt); S.busy.sb = false; S.busy.review = false; }
-    else if (r.image || r.grok) { setClip(S.sel, Object.assign(P.normClip(r), { ok: false })); S.busy.rw = false; toast('Clip récupéré ✓'); }
-    else return toast('⚠️ Réponse non reconnue');
-    soft();
+    const id = wvId('chatgpt'); if (!id) return toast('Ouvre le panneau ChatGPT');
+    const txt = await bc.gptLastText(id);
+    try {
+      if (S.busy.ideas || P.complete('proposals', txt, 1)) { const L = P.parseProposals(txt).slice(0, 3); if (L.length) { patch({ ideas: L, ideaPick: null }, true); S.busy.ideas = false; toast('Propositions récupérées ✓'); return soft(); } }
+      if (S.busy.hooks) { const L = P.parseHooks(txt); if (L.length) { S.busy.hooks = false; hooksModal(L.slice(0, 3)); return soft(); } }
+      if (S.busy.rw) { const c = P.parseClip(txt); if (c.image) { setClip(S.sel, Object.assign(c, { ok: false })); S.busy.rw = false; toast('Scène récupérée ✓'); return soft(); } }
+      const r = P.parseStoryboard(txt); if (r.clips.length) { applyStoryboard(txt); S.busy.sb = false; S.busy.review = false; return soft(); }
+    } catch (_) {}
+    toast('⚠️ Pas encore de réponse complète dans ChatGPT');
   }
 
-  async function rewrite() {
-    const e = ep(); const i = S.sel; S.busy.rw = true; soft();
+  async function rewrite(instr) {
+    const e = ep(); const i = S.sel; S.busy.rw = i + 1; soft();
     try {
-      const c = P.normClip(P.parseJson(await ask(P.clipRewritePrompt(e, i, ($('#rwInstr') || {}).value || ''), 'Clip ' + (i + 1))));
+      const c = P.parseClip(await ask(P.clipRewritePrompt(e, i, instr != null ? instr : (($('#rwInstr') || {}).value || '')), 'Scène ' + (i + 1), 'clip', 1));
       setClip(i, Object.assign(c, { ok: false })); toast('Clip ' + (i + 1) + ' réécrit ✓');
     } catch (x) { err(x); }
     S.busy.rw = false; soft();
@@ -553,13 +597,14 @@
     else if (t.id === 'epIng') patch({ ingredients: t.value });
     else if (t.id === 'epSteps') patch({ steps: t.value });
     else if (t.dataset.cf) {
-      setClip(S.sel, { [t.dataset.cf]: t.value });
+      setClip(t.dataset.i != null ? Number(t.dataset.i) : S.sel, { [t.dataset.cf]: t.value });
       if (t.dataset.cf === 'grok') { const wc = t.parentElement.querySelector('.wc'); if (wc) wc.textContent = t.value.split(/\s+/).filter(Boolean).length + ' mots'; }
     }
   });
   document.addEventListener('change', async (ev) => {
     const t = ev.target;
     if (t.id === 'clipOk') { setClip(S.sel, { ok: t.checked }); soft(); }
+    if (t.dataset && t.dataset.ok != null) { setClip(Number(t.dataset.ok), { ok: t.checked }); soft(); }
     if (t.id === 'voSpeed') { S.studio = await bc.setStudio({ speed: Number(t.value) }); soft(); }
     if (t.id === 'pMin' || t.id === 'pMax') { S.info.settings = await bc.setSettings({ pauseMin: Number($('#pMin').value) || 8, pauseMax: Number($('#pMax').value) || 20 }); toast('Enregistré ✓'); }
   });

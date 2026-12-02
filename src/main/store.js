@@ -43,7 +43,7 @@ class Store {
   }
 
   create(data) {
-    const ep = Object.assign({ id: uid(), kind: 'recette', title: '', drama: 'auto', tone: 'comique', intensity: 2, nClips: 5, clips: [], images: {}, videos: {}, createdAt: new Date().toISOString() }, data || {});
+    const ep = Object.assign({ id: uid(), kind: 'recette', title: '', drama: 'auto', tone: 'comique', intensity: 2, clips: [], images: {}, videos: {}, createdAt: new Date().toISOString() }, data || {});
     if (!ep.num) ep.num = this.nextNum(ep.kind);
     return this._write(ep, null);
   }
