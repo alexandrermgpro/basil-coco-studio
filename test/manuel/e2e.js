@@ -33,9 +33,11 @@ const http = require('http'); const fs = require('fs'); const path = require('pa
   console.log('module voix :', await w.evaluate(() => import('./vendor/kokoro.web.js').then(m => typeof m.KokoroTTS).catch(e => 'ERREUR ' + e.message)));
   await w.click('[data-act="validateSb"]'); await w.waitForTimeout(1000);
   const t0 = Date.now();
-  for (;;) { const n = await w.$$eval('.cand', x => x.length); if (n >= 5 || Date.now() - t0 > 200000) { console.log('images reçues :', n, 'en', Math.round((Date.now() - t0) / 1000), 's'); break; } await w.waitForTimeout(2000); }
+  for (;;) { const n = await w.$$eval('[data-keep]', x => x.length); if (n >= 5 || Date.now() - t0 > 200000) { console.log('images reçues :', n, 'en', Math.round((Date.now() - t0) / 1000), 's'); break; } await w.waitForTimeout(2000); }
   await w.screenshot({ path: '/tmp/claude-0/e2e-img.png' });
-  await w.click('.cand .k'); await w.waitForTimeout(1200);
+  await w.click('[data-keep]'); await w.waitForTimeout(1200);
+  await w.fill('[data-imgfix="1"]', 'Coco sourit plus'); await w.click('[data-regen="1"]'); await w.waitForTimeout(2500);
+  console.log('regen scène 2 : frame chargement =', await w.$$eval('.station', x => x[1] && x[1].querySelector('.frame.loading') ? 'oui' : 'non'));
   const epDir = path.join(root, fs.readdirSync(root).find(d => d.startsWith('Ep')));
   console.log('gardées :', fs.readdirSync(path.join(epDir, 'images')).filter(f => f.endsWith('.png')), '· à valider :', fs.readdirSync(path.join(epDir, 'images', 'a-valider')).length);
   const ep = JSON.parse(fs.readFileSync(path.join(epDir, 'episode.json'), 'utf8')); console.log('titre :', ep.title, '· clips :', ep.clips.length);

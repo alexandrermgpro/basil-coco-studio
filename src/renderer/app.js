@@ -298,24 +298,37 @@
       }).join('') + '</div></div>';
   }
 
+  function imgStatus() {
+    const g = S.gpt; if (!g || !g.running) return '';
+    const items = g.queue || []; const done = items.filter(q => q.state === 'faite').length;
+    return '<div class="glass pad" style="margin-bottom:18px;display:flex;gap:14px;align-items:center;flex-wrap:wrap"><div class="live" style="flex:1;min-width:200px"><span class="dot"></span>ChatGPT travaille <span class="muted small" style="font-weight:700">· ' + done + '/' + items.length + ' · ' + esc(g.step || '') + '</span></div>' +
+      (g.paused ? '<button class="btn sm" data-act="gptResume">▶ Reprendre</button>' : '<button class="btn sm" data-act="gptPause">⏸ Pause</button>') + '<button class="btn sm red" data-act="gptStop">■ Stopper</button><button class="btn sm ghost" data-act="toggleDock">' + (S.dockOpen ? 'Masquer la page' : '👁 Voir la page ChatGPT') + '</button></div>';
+  }
   function vImages() {
     const e = ep(); const clips = e.clips || [];
     if (!clips.length) return '<div class="empty"><div style="font-size:46px">📝</div><h2>Écris d\'abord le storyboard</h2><button class="btn gold" data-go="storyboard">Aller au storyboard</button></div>';
-    const missing = clips.map((_, i) => i).filter(i => !(S.media && S.media.clips[i] && S.media.clips[i].kept));
+    const M = i => (S.media && S.media.clips[i]) || { candidates: [] };
+    const missing = clips.map((_, i) => i).filter(i => !M(i).kept && !M(i).candidates.length);
+    const pending = clips.map((_, i) => i).filter(i => !M(i).kept && M(i).candidates.length);
+    const allKept = clips.every((_, i) => M(i).kept);
+    const busyIdx = i => S.gpt && S.gpt.running && (S.gpt.queue || []).some(q => q.state !== 'faite' && q.state !== 'annulée' && q.id.indexOf('img-' + e.id + '-' + i + '-') === 0);
     const libOk = S.lib.personnages.length > 0;
-    let h = '<div class="head"><div><div class="kicker">' + esc(tag(e)) + ' · Images</div><h1>Les images <span class="k">ChatGPT</span></h1><p>Une image par scène, avec Basil, Coco et le décor joints. Chaque image arrive ici : <b>✓</b> on la garde, <b>↻</b> on l\'enlève et ChatGPT en refait une avec le même prompt. L\'image gardée sert de référence à la scène suivante.</p></div>' +
-      '<div class="row">' + (missing.length ? '<button class="btn gold big" data-act="genAll">🖼️ Générer ' + (missing.length === clips.length ? 'les ' + clips.length + ' images' : 'les ' + missing.length + ' manquantes') + '</button>' : '<button class="btn gold big" data-act="validateImgs">✅ Valider les images · passer aux vidéos</button>') + '</div></div>';
+    let h = '<div class="head"><div><div class="kicker">' + esc(tag(e)) + ' · Images</div><h1>Les images <span class="k">ChatGPT</span></h1><p>Une image par scène, avec les références jointes. <b>✓ Garder</b> si elle est bonne. <b>↻ Régénérer</b> supprime l\'image et en redemande une : écris avant ce qu\'il faut changer, ChatGPT l\'ajoute au prompt.</p></div>' +
+      '<div class="row">' + (missing.length ? '<button class="btn gold big" data-act="genAll">🖼️ Générer ' + (missing.length === clips.length ? 'les ' + clips.length + ' images' : 'les ' + missing.length + ' manquantes') + '</button>' : '') + '</div></div>';
     if (!libOk) h += '<div class="note" style="margin-bottom:16px">🧸 <span>Ajoute les images de référence de Basil, Coco et du décor dans <b>Bibliothèque</b> : elles sont jointes à chaque demande pour que les personnages restent identiques.</span></div>';
-    h += queueTiles();
-    h += '<div class="stations">' + clips.map((c, i) => {
-      const m = (S.media && S.media.clips[i]) || { candidates: [] };
-      const running = S.gpt && S.gpt.running && (S.gpt.queue || []).some(q => q.state === 'en cours' && q.id.indexOf('img-' + e.id + '-' + i + '-') === 0);
-      return '<div class="station glass tilt" style="animation-delay:' + (i * 70) + 'ms"><div class="top"><span class="pill' + (i === 0 ? ' drama' : '') + '">' + (i === 0 ? 'HOOK' : i + 1) + '</span><b>' + esc(c.title || 'Clip ' + (i + 1)) + '</b></div>' +
-        (() => { const last = m.candidates[m.candidates.length - 1]; const show = m.kept || last;
-          return '<div class="frame' + (m.kept ? ' kept' : '') + (running ? ' loading' : '') + '" ' + (show ? 'data-zoom="' + esc(show) + '"' : '') + '>' + (m.kept ? '<img src="' + src(m.kept) + '" alt=""><span class="badge pill ok">✓ gardée</span>' : last ? '<img src="' + src(last) + '" alt="" style="opacity:.8"><span class="badge pill warn">à valider ↓</span>' : (running ? '<span>ChatGPT dessine…</span>' : '<span>Pas encore d\'image</span>')) + '</div>'; })() +
-        (m.candidates.length ? '<div class="tiny muted" style="font-weight:800">À VALIDER (' + m.candidates.length + ')</div><div class="fan">' + m.candidates.map((f, k) => '<div class="cand" style="animation-delay:' + (k * 80) + 'ms" data-zoom="' + esc(f) + '"><img src="' + src(f) + '" alt=""><div class="acts"><button class="k" data-keep="' + i + '" data-f="' + esc(f) + '" title="Garder">✓</button><button class="d" data-redo="' + i + '" data-f="' + esc(f) + '" title="Refaire : enlève celle-ci et en demande une autre">↻</button></div></div>').join('') + '</div>' : '') +
-        '<div class="row"><button class="btn sm" data-regen="' + i + '">↻ ' + (m.kept || m.candidates.length ? 'Régénérer' : 'Générer') + '</button><button class="btn sm ghost" data-imp="' + i + '">Importer</button><button class="btn sm ghost" data-cpimg="' + i + '">Copier le prompt</button></div></div>';
+    h += imgStatus();
+    h += '<div class="stations big">' + clips.map((c, i) => {
+      const m = M(i); const last = m.candidates[m.candidates.length - 1]; const show = m.kept || last; const running = busyIdx(i);
+      return '<div class="station glass tilt" style="animation-delay:' + (i * 70) + 'ms"><div class="top"><span class="pill' + (i === 0 ? ' drama' : '') + '">' + (i === 0 ? 'HOOK' : i + 1) + '</span><b>' + esc(c.title || 'Scène ' + (i + 1)) + '</b></div>' +
+        '<div class="frame' + (m.kept ? ' kept' : '') + (running ? ' loading' : '') + '" ' + (show && !running ? 'data-zoom="' + esc(show) + '"' : '') + '>' +
+          (running ? '<span>ChatGPT dessine…</span>' : m.kept ? '<img src="' + src(m.kept) + '" alt=""><span class="badge pill ok">✓ gardée</span>' : last ? '<img src="' + src(last) + '" alt=""><span class="badge pill warn">à valider</span>' : '<span>Pas encore d\'image</span>') + '</div>' +
+        (running ? '' : (last && !m.kept ? '<button class="btn gold" data-keep="' + i + '" data-f="' + esc(last) + '">✓ Garder</button>' : '') +
+          '<input type="text" class="imgfix" data-imgfix="' + i + '" placeholder="Que changer ? (facultatif)" value="' + esc((S.imgFix || {})[i] || '') + '">' +
+          '<div class="row"><button class="btn sm" data-regen="' + i + '">↻ ' + (show ? 'Régénérer' : 'Générer') + '</button><button class="btn sm ghost" data-imp="' + i + '">Importer</button><button class="btn sm ghost" data-cpimg="' + i + '">Copier le prompt</button></div>') + '</div>';
     }).join('') + '</div>';
+    const ready = clips.every((_, i) => M(i).kept || M(i).candidates.length);
+    h += '<div class="glass pad" style="margin-top:22px;display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap"><div><b>' + (ready ? 'Toutes les scènes ont leur image.' : 'Il manque encore ' + (clips.length - clips.filter((_, i) => M(i).kept || M(i).candidates.length).length) + ' image(s).') + '</b>' + (pending.length && ready ? '<div class="small muted">' + pending.length + ' pas encore gardée(s) : elles seront gardées en validant.</div>' : '') + '</div>' +
+      '<button class="btn gold big" data-act="validateImgs"' + (ready ? '' : ' disabled') + '>✅ Valider les images · générer les vidéos</button></div>';
     return h;
   }
 
@@ -450,10 +463,10 @@
       if (d.vo != null) return speakClip(Number(d.vo), true);
       if (d.voice) { S.studio = await bc.setStudio({ voice: d.voice }); soft(); return previewVoice(d.voice); }
       if (d.quick) { $('#rwInstr').value = d.quick; return rewrite(); }
-      if (d.keep != null) { await bc.keep(e.id, Number(d.keep), d.f); await loadMedia(); toast('Image gardée ✓'); return soft(); }
+      if (d.keep != null) { const k = Number(d.keep); const others = ((S.media && S.media.clips[k]) || { candidates: [] }).candidates.filter(f => f !== d.f); await bc.keep(e.id, k, d.f); for (const f of others) { try { await bc.discard(f); } catch (_) {} } await loadMedia(); toast('Image gardée ✓'); return soft(); }
       if (d.del) { ev.stopPropagation(); await bc.discard(d.del); await loadMedia(); return soft(); }
       if (d.redo != null) { ev.stopPropagation(); await bc.discard(d.f); await loadMedia(); soft(); return genImgs([Number(d.redo)], true); }
-      if (d.regen != null) return genImgs([Number(d.regen)], true);
+      if (d.regen != null) return regenImg(Number(d.regen));
       if (d.imp != null) { await bc.importImage(e.id, Number(d.imp)); await loadMedia(); return soft(); }
       if (d.cpimg != null) return copy(P.imagePrompt(e, Number(d.cpimg), ['Basil', 'Coco', 'le décor']));
       if (d.zoom && !ev.target.closest('button')) return lightbox(d.zoom);
@@ -483,7 +496,7 @@
           S.busy.hooks = false; return soft();
         }
         case 'voAll': return speakAll();
-        case 'validateImgs': patch({ imgValidated: true }, true); S.view = 'videos'; await loadMedia(); toast('Images validées ✓ · place aux vidéos'); return render();
+        case 'validateImgs': await keepAllPending(); patch({ imgValidated: true }, true); S.view = 'videos'; await loadMedia(); toast('Images validées ✓ · place aux vidéos'); return render();
         case 'refine': {
           const r = ($('#refineTxt') || {}).value || ''; if (!r.trim()) return toast('Écris ce que tu veux changer');
           if (S.busy.ideas) return; S.refine = r; S.busy.ideas = true; soft();
@@ -571,11 +584,34 @@
     } catch (x) { err(x); }
     S.busy.rw = false; soft();
   }
-  async function genImgs(indexes, again) {
+  async function genImgs(indexes, again, fix) {
     const e = ep(); if (!indexes.length) return;
     const id = wvId('chatgpt'); if (!id) { S.dockOpen = true; dockSync(); return toast('Connecte-toi d\'abord à ChatGPT dans le panneau'); }
-    const r = await bc.genImages(id, e.id, indexes, !!again);
+    const r = await bc.genImages(id, e.id, indexes, !!again, fix || '');
     toast(r.queued ? indexes.length + ' image(s) ajoutée(s) à la file' : 'ChatGPT démarre : ' + indexes.length + ' image(s)');
+  }
+  // Régénérer : l'ancienne image (gardée ou à valider) part à la corbeille, puis nouvelle demande avec la correction éventuelle
+  async function regenImg(i) {
+    const m = (S.media && S.media.clips[i]) || { candidates: [] };
+    const fix = ((S.imgFix || {})[i] || '').trim();
+    if (!wvId('chatgpt')) return genImgs([i], true, fix);
+    for (const f of m.candidates.concat(m.kept ? [m.kept] : [])) { try { await bc.discard(f); } catch (_) {} }
+    if (S.imgFix) delete S.imgFix[i];
+    await loadMedia(); render();
+    return genImgs([i], !!(m.kept || m.candidates.length), fix);
+  }
+  // Valider : les images encore « à valider » (la dernière de chaque scène) sont gardées
+  async function keepAllPending() {
+    const e = ep();
+    for (let i = 0; i < (e.clips || []).length; i++) {
+      const m = (S.media && S.media.clips[i]) || { candidates: [] };
+      if (!m.kept && m.candidates.length) {
+        const last = m.candidates[m.candidates.length - 1];
+        await bc.keep(e.id, i, last);
+        for (const f of m.candidates.slice(0, -1)) { try { await bc.discard(f); } catch (_) {} }
+      }
+    }
+    await loadMedia();
   }
   // Suppression d'un épisode, toujours avec confirmation (il part dans _Corbeille, rien n'est effacé pour de bon)
   function confirmDelete(e) {
@@ -645,7 +681,7 @@
 
   // saisie : enregistrement automatique
   document.addEventListener('input', (ev) => {
-    const t = ev.target; if (t.id === 'refineTxt') { S.refine = t.value; return; } const e = ep(); if (!e) return;
+    const t = ev.target; if (t.id === 'refineTxt') { S.refine = t.value; return; } if (t.dataset && t.dataset.imgfix != null) { (S.imgFix = S.imgFix || {})[t.dataset.imgfix] = t.value; return; } const e = ep(); if (!e) return;
     if (t.id === 'epTitle') patch({ title: t.value });
     else if (t.id === 'epNotes') patch({ notes: t.value });
     else if (t.id === 'epIng') patch({ ingredients: t.value });

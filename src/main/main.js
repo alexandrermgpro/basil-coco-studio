@@ -231,7 +231,7 @@ function askChatGPT(wcId, prompt, label, kind, n, chatUrl) {
 }
 
 /** File d'images : une commande par clip (références + prompt), l'image arrive « à valider ». */
-function imageQueue(ep, indexes, { again = false } = {}) {
+function imageQueue(ep, indexes, { again = false, fix = '' } = {}) {
   return indexes.map(i => ({
     id: 'img-' + ep.id + '-' + i + '-' + Date.now().toString(36),
     label: 'Clip ' + (i + 1) + ' · ' + ((ep.clips[i] || {}).title || ''),
@@ -240,7 +240,8 @@ function imageQueue(ep, indexes, { again = false } = {}) {
     chatUrl: ep.imgChatUrl || '',
     prepare: async () => {
       const cur = store.find(ep.id) || ep; const r = store.refsFor(cur, i);
-      return { files: r.files, prompt: (again ? 'NOUVELLE DEMANDE — refais cette image, différente de la précédente, en respectant parfaitement la description.\n\n' : '') + P.imagePrompt(cur, i, r.labels) };
+      const head = fix ? 'NOUVELLE DEMANDE — refais cette image en corrigeant ceci : ' + fix + '\n\n' : again ? 'NOUVELLE DEMANDE — refais cette image, différente de la précédente, en respectant parfaitement la description.\n\n' : '';
+      return { files: r.files, prompt: head + P.imagePrompt(cur, i, r.labels) };
     },
     slots: [{ epId: ep.id, i }], expectText: false, noFollowUp: true
   }));
@@ -282,7 +283,7 @@ function registerIpc() {
   handle('gpt:url', (wcId) => { const u = gptWc(wcId).getURL(); return /chatgpt\.com\/(c|g\/[^/]+\/c)\//.test(u) ? u : ''; });
 
   // Images
-  handle('img:generate', (wcId, epId, indexes, again) => { const ep = store.find(epId); if (!ep) throw new Error('Épisode introuvable'); return startGpt(wcId, imageQueue(ep, indexes, { again }), { startNewChat: !(gpt && gpt.state.running) }); });
+  handle('img:generate', (wcId, epId, indexes, again, fix) => { const ep = store.find(epId); if (!ep) throw new Error('Épisode introuvable'); return startGpt(wcId, imageQueue(ep, indexes, { again, fix: String(fix || '').slice(0, 400) }), { startNewChat: !(gpt && gpt.state.running) }); });
   handle('img:keep', (epId, i, file) => { const ep = store.find(epId); return store.keep(ep, i, file); });
   handle('img:discard', (file) => store.discard(file));
   handle('img:import', async (epId, i) => {
