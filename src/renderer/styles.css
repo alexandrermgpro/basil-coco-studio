@@ -352,3 +352,28 @@ input[type=range]{accent-color:var(--gold);width:100%}
 .station.is-pend{border-color:rgba(243,192,79,.35)!important}
 .stations.big .station .frame.loading{position:relative;background-image:linear-gradient(110deg,rgba(255,255,255,.03) 30%,rgba(243,192,79,.10) 50%,rgba(255,255,255,.03) 70%);background-size:200% 100%;animation:shimmer 1.6s linear infinite}
 @keyframes shimmer{to{background-position:-200% 0}}
+
+/* ---- Mode auto ---- */
+.autosw{display:inline-flex;align-items:center;gap:12px;padding:8px 16px 8px 8px;border-radius:999px;border:1px solid var(--edge2);background:rgba(255,255,255,.04);color:inherit;cursor:pointer;font:inherit;transition:.25s}
+.autosw small{display:block;font-size:.72rem;color:var(--muted,#9aa89c);font-weight:600}
+.autosw b{font-family:var(--f-display)}
+.autosw .knob{width:44px;height:26px;border-radius:99px;background:rgba(255,255,255,.12);position:relative;flex:none;transition:.25s}
+.autosw .knob::after{content:'';position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:.25s;box-shadow:0 2px 6px rgba(0,0,0,.4)}
+.autosw.on{border-color:rgba(243,192,79,.7);background:rgba(243,192,79,.10);box-shadow:0 0 24px rgba(243,192,79,.18)}
+.autosw.on .knob{background:linear-gradient(90deg,var(--basil),var(--gold))}
+.autosw.on .knob::after{left:21px}
+.autobar{position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:80;width:min(760px,calc(100vw - 40px));perspective:1000px}
+.autobar .ab-in{display:flex;flex-wrap:wrap;align-items:center;gap:12px 18px;padding:12px 18px;border-radius:20px;background:rgba(18,24,19,.92);backdrop-filter:blur(14px);border:1px solid rgba(243,192,79,.5);box-shadow:0 24px 60px rgba(0,0,0,.55),0 0 40px rgba(243,192,79,.14);transform:rotateX(4deg);animation:abIn .6s var(--ease) both}
+@keyframes abIn{from{opacity:0;transform:rotateX(-30deg) translateY(-30px)}}
+.autobar.ok .ab-in{border-color:rgba(98,214,122,.8);box-shadow:0 24px 60px rgba(0,0,0,.55),0 0 40px rgba(98,214,122,.2)}
+.autobar.bad .ab-in{border-color:rgba(255,107,107,.8)}
+.ab-t{display:flex;flex-direction:column;min-width:170px;flex:1}
+.ab-sub{font-size:.8rem;color:#b9c6bb;font-weight:600;max-width:340px}
+.ab-steps{display:flex;align-items:center;gap:6px}
+.ab-steps i{width:18px;height:2px;background:rgba(255,255,255,.15);border-radius:2px}
+.ab-s{display:flex;align-items:center;gap:6px;padding:5px 11px;border-radius:99px;font-weight:800;font-size:.8rem;background:rgba(255,255,255,.05);color:#8d9b8f;transition:.3s}
+.ab-s.run{background:rgba(243,192,79,.18);color:var(--gold);animation:abPulse 1.4s ease-in-out infinite}
+.ab-s.done{background:rgba(98,214,122,.16);color:#7be28f}
+@keyframes abPulse{50%{box-shadow:0 0 0 5px rgba(243,192,79,.14)}}
+.ab-bar{flex-basis:100%;height:6px;border-radius:6px;background:rgba(255,255,255,.08);overflow:hidden}
+.ab-bar i{display:block;height:100%;background:linear-gradient(90deg,var(--basil),var(--gold));transition:width .8s}

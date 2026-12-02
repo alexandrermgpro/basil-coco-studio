@@ -19,8 +19,8 @@
   ];
 
   const S = { eps: [], epId: null, view: 'episodes', sel: 0, media: null, lib: { personnages: [], decors: [] }, gpt: null, busy: {}, info: {}, ideas: [], dockOpen: false, ai: 'chatgpt', update: null, montageStep: '', music: null, grokTarget: null };
-  try { const u = JSON.parse(localStorage.getItem('bc-ui') || '{}'); Object.assign(S, { epId: u.epId || null, view: u.view || 'episodes', sel: u.sel || 0, dockOpen: !!u.dockOpen }); } catch (_) {}
-  const saveUI = () => { try { localStorage.setItem('bc-ui', JSON.stringify({ epId: S.epId, view: S.view, sel: S.sel, dockOpen: S.dockOpen })); } catch (_) {} };
+  try { const u = JSON.parse(localStorage.getItem('bc-ui') || '{}'); Object.assign(S, { epId: u.epId || null, view: u.view || 'episodes', sel: u.sel || 0, dockOpen: !!u.dockOpen, autoMode: !!u.autoMode }); } catch (_) {}
+  const saveUI = () => { try { localStorage.setItem('bc-ui', JSON.stringify({ epId: S.epId, view: S.view, sel: S.sel, dockOpen: S.dockOpen, autoMode: S.autoMode })); } catch (_) {} };
 
   const ep = () => S.eps.find(e => e.id === S.epId) || null;
   let toastT;
@@ -193,14 +193,14 @@
     if (!clips.length) { h += pitch; h += '<div class="empty" style="margin-top:22px"><div style="font-size:46px">🎞️</div><h3>3 · L\'histoire complète apparaîtra ici</h3><p>' + N + ' scènes de 6 s : ce qui se passe, la bulle' + (e.voiceOver ? ', la voix off et son moment' : '') + ', le prompt image (ChatGPT) et le prompt vidéo (Grok). Tout est modifiable.</p></div>'; return h; }
     // ---- l'histoire complète : toutes les scènes visibles d'un coup
     h += '<div class="row" style="margin:-6px 0 14px;gap:8px">' +
-      '<button class="btn gold big" data-act="validateSb">✅ Valider le storyboard · générer les ' + clips.length + ' images</button>' +
+      autoSwitch() + '<button class="btn gold big" data-act="validateSb">' + (S.autoMode ? '🚀 Valider · tout lancer en auto' : '✅ Valider le storyboard · générer les ' + clips.length + ' images') + '</button>' +
       '<button class="btn" data-act="review"' + (S.busy.review ? ' disabled' : '') + '>' + (S.busy.review ? '<span class="spin"></span> Relecture…' : '🔎 Faire relire par ChatGPT') + '</button>' +
       '<button class="btn ghost" data-act="togglePitch">' + (S.pitchOpen ? '✕ Fermer l\'idée' : '✏️ Changer l\'idée / tout réécrire') + '</button></div>';
     if (S.pitchOpen) h += '<div style="margin-bottom:18px">' + pitch + '</div>';
     h += '<div class="timeline" id="timeline">' + clips.map((c, i) => '<a class="sg' + (i === 0 ? ' drama' : '') + '" href="#sc' + i + '" style="--fill:' + (c.ok ? 1 : 0) + '"><span>' + (i === 0 ? (k === 'astuce' ? '❓ PROBLÈME' : '💥 HOOK') : 'Scène ' + (i + 1)) + '</span></a>').join('') +
       clips.map((_, i) => '<span class="tk" style="left:' + (i / clips.length * 100) + '%">' + (i * P.CLIP_SEC) + 's</span>').join('') + '<span class="tk" style="left:100%">' + (clips.length * P.CLIP_SEC) + 's</span></div>';
     h += '<div class="script">' + clips.map((c, i) => sceneCard(e, c, i)).join('') + '</div>';
-    h += '<div class="glass pad row" style="margin-top:18px;justify-content:space-between"><div><h3>Tout est bon ?</h3><p class="small muted">Un clic valide toutes les scènes (inutile de cocher OK une par une) et lance les ' + clips.length + ' images dans ChatGPT.</p></div><button class="btn gold big" data-act="validateSb">✅ Tout valider · générer les ' + clips.length + ' images</button></div>';
+    h += '<div class="glass pad row" style="margin-top:18px;justify-content:space-between"><div><h3>Tout est bon ?</h3><p class="small muted">Un clic valide toutes les scènes (inutile de cocher OK une par une) et lance les ' + clips.length + ' images dans ChatGPT.</p></div><div class="row">' + autoSwitch() + '<button class="btn gold big" data-act="validateSb">' + (S.autoMode ? '🚀 Valider · tout lancer en auto' : '✅ Tout valider · générer les ' + clips.length + ' images') + '</button></div></div>';
     return h;
   }
 
@@ -557,12 +557,16 @@
         }
         case 'shortVo': return shortenVo();
         case 'rescue': return rescue();
+        case 'toggleAuto': S.autoMode = !S.autoMode; saveUI(); return soft();
+        case 'autoStop': return stopAuto();
+        case 'autoClose': S.auto = null; renderAuto(); return;
         case 'stopAll': return stopAll();
         case 'ideasClear': patch({ ideas: [], ideaPick: null }); return soft();
         case 'togglePitch': S.pitchOpen = !S.pitchOpen; return soft();
         case 'validateSb': {
           patch({ sbValidated: true, clips: (e.clips || []).map(c => Object.assign({}, c, { ok: true })) }, true);
           S.view = 'images'; await loadMedia(); await loadLib(); render();
+          if (S.autoMode) return startAuto();
           const miss = (e.clips || []).map((_, i) => i).filter(i => !(S.media && S.media.clips[i] && (S.media.clips[i].kept || S.media.clips[i].candidates.length)));
           if (miss.length) await genImgs(miss, false); return;
         }
@@ -663,6 +667,88 @@
     }
     await loadMedia();
   }
+
+  // ------------------------------------------------------------------ MODE AUTO : storyboard validé → images → vidéos → montage
+  function autoSwitch() {
+    return '<button class="autosw' + (S.autoMode ? ' on' : '') + '" data-act="toggleAuto" title="Images, vidéos et montage s\'enchaînent tout seuls"><span class="knob"></span><span><b>🚀 Mode auto</b><small>' + (S.autoMode ? 'activé : images → vidéos → montage' : 'désactivé : tu valides chaque étape') + '</small></span></button>';
+  }
+  const sleepMs = (ms) => new Promise(r => setTimeout(r, ms));
+  async function waitIdle(isRunning, label) {
+    const a = S.auto; let t = 0;
+    while (!isRunning() && t < 25 && a && !a.cancel) { await sleepMs(1000); t++; }   // le temps que ça démarre
+    while (isRunning() && a && !a.cancel) await sleepMs(1500);
+    await sleepMs(1200); // laisse arriver les derniers fichiers
+  }
+  function autoSet(stage, text) { if (!S.auto) return; S.auto.stage = stage; if (text !== undefined) S.auto.text = text; renderAuto(); }
+  async function startAuto() {
+    const e = ep(); if (!e) return;
+    if (S.auto && S.auto.running) return toast('Le mode auto est déjà en cours');
+    if (!wvId('chatgpt')) { S.dockOpen = true; S.ai = 'chatgpt'; dockSync(); return toast('Connecte-toi d\'abord à ChatGPT dans le panneau'); }
+    if (!wvId('grok')) { S.dockOpen = true; S.ai = 'grok'; dockSync(); return toast('Connecte-toi d\'abord à Grok dans le panneau'); }
+    S.auto = { epId: e.id, running: true, cancel: false, stage: 'images', text: 'Démarrage…', done: {} };
+    renderAuto();
+    const A = S.auto; const N = () => (ep().clips || []).length; const M = (i) => (S.media && S.media.clips[i]) || { candidates: [], clipCands: [] };
+    const idx = () => Array.from({ length: N() }, (_, i) => i);
+    try {
+      // 1 · IMAGES (validées automatiquement)
+      S.view = 'images'; render();
+      for (let pass = 0; pass < 3 && !A.cancel; pass++) {
+        await loadMedia(); const miss = idx().filter(i => !M(i).kept && !M(i).candidates.length);
+        if (!miss.length) break;
+        autoSet('images', pass ? 'Images manquantes : nouvel essai…' : 'ChatGPT crée les images…');
+        await genImgs(miss, false); await waitIdle(() => S.gpt && S.gpt.running); await loadMedia();
+      }
+      if (A.cancel) throw new Error('arrêté');
+      await loadMedia(); if (idx().some(i => !M(i).kept && !M(i).candidates.length)) throw new Error('Il manque des images après 3 essais : regarde la page ChatGPT');
+      await keepAllPending(); A.done.images = true; renderNav();
+      // 2 · VIDÉOS (validées automatiquement)
+      autoSet('videos', 'Grok crée les vidéos…'); S.view = 'videos'; await loadMedia(); render();
+      for (let pass = 0; pass < 3 && !A.cancel; pass++) {
+        await loadMedia(); const miss = idx().filter(i => M(i).kept && !M(i).clip && !(M(i).clipCands || []).length);
+        if (!miss.length) break;
+        autoSet('videos', pass ? 'Vidéos manquantes : nouvel essai…' : 'Grok crée les vidéos…');
+        await genVids(miss, ''); await waitIdle(() => S.vid && S.vid.running); await loadMedia();
+      }
+      if (A.cancel) throw new Error('arrêté');
+      await loadMedia(); if (idx().some(i => !M(i).clip && !(M(i).clipCands || []).length)) throw new Error('Il manque des vidéos après 3 essais : regarde la page Grok');
+      await keepAllClips(); A.done.videos = true; renderNav();
+      // 3 · MONTAGE sur le PC (voix par défaut)
+      autoSet('montage', 'Montage en cours…'); S.view = 'montage'; S.busy.mtg = true; S.montageStep = 'Démarrage…'; await loadMedia(); render();
+      try {
+        if (ep().voiceOver) { autoSet('montage', 'Création des voix…'); await autoVoices(); }
+        autoSet('montage', 'Assemblage de la vidéo…');
+        await bc.runMontage(e.id, { music: S.music });
+      } finally { S.busy.mtg = false; }
+      A.done.montage = true; A.running = false; A.stage = 'fini'; A.text = 'Ta vidéo est prête ✓';
+      await loadMedia(); render(); renderAuto(); toast('🎉 Vidéo prête !');
+    } catch (x) {
+      A.running = false; A.stage = A.cancel ? 'arrêté' : 'erreur'; A.text = A.cancel ? 'Arrêté. Ce qui est déjà fait est gardé.' : String(x.message || x); renderAuto();
+    }
+  }
+  async function stopAuto() {
+    if (!S.auto) return; S.auto.cancel = true; S.auto.text = 'Arrêt…'; renderAuto();
+    try { await bc.gptStop(); } catch (_) {} try { await bc.stopVideos(); } catch (_) {}
+  }
+  function renderAuto() {
+    let box = $('#autoBar'); const A = S.auto;
+    if (!A) { if (box) box.remove(); return; }
+    if (!box) { box = document.createElement('div'); box.id = 'autoBar'; document.body.appendChild(box); }
+    const steps = [['images', '🖼️', 'Images'], ['videos', '🎬', 'Vidéos'], ['montage', '🎞️', 'Montage']];
+    const st = (k) => A.done[k] ? 'done' : A.stage === k && A.running ? 'run' : '';
+    let sub = esc(A.text || '');
+    if (A.running && A.stage === 'images' && S.gpt && S.gpt.running) sub = esc((S.gpt.step || A.text) + '');
+    if (A.running && A.stage === 'videos' && S.vid && S.vid.running) sub = esc((S.vid.step || A.text) + '');
+    let pct = 0; const nDone = ['images', 'videos', 'montage'].filter(k => A.done[k]).length; pct = Math.round(nDone / 3 * 100);
+    if (A.running && A.stage === 'images' && S.gpt && S.gpt.queue && S.gpt.queue.length) pct += Math.round((S.gpt.queue.filter(q => q.state === 'faite').length / S.gpt.queue.length) * 33);
+    if (A.running && A.stage === 'videos' && S.vid && S.vid.total) pct += Math.round((((S.vid.done || 0) + (S.vid.pct || 0) / 100) / S.vid.total) * 33);
+    if (A.stage === 'fini') pct = 100;
+    box.className = 'autobar ' + (A.stage === 'fini' ? 'ok' : A.stage === 'erreur' ? 'bad' : '');
+    box.innerHTML = '<div class="ab-in"><div class="ab-t"><b>🚀 Mode auto</b><span class="ab-sub">' + sub + '</span></div>' +
+      '<div class="ab-steps">' + steps.map(([k, ic, l], n) => (n ? '<i></i>' : '') + '<div class="ab-s ' + st(k) + '"><span>' + (A.done[k] ? '✓' : ic) + '</span>' + l + '</div>').join('') + '</div>' +
+      '<div class="ab-bar"><i style="width:' + Math.min(100, pct) + '%"></i></div>' +
+      (A.running ? '<button class="btn sm red" data-act="autoStop">■ Stopper</button>' : '<button class="btn sm" data-act="autoClose">' + (A.stage === 'fini' ? 'OK' : 'Fermer') + '</button>') + '</div>';
+  }
+
   // Régénérer : l'ancienne image (gardée ou à valider) part à la corbeille, puis nouvelle demande avec la correction éventuelle
   async function regenImg(i) {
     const m = (S.media && S.media.clips[i]) || { candidates: [] };
@@ -851,12 +937,12 @@
   let mediaT;
   const refreshMedia = () => { clearTimeout(mediaT); mediaT = setTimeout(async () => { await loadMedia(); if (S.view === 'images' || S.view === 'videos') live(); else if (['montage', 'storyboard'].includes(S.view)) soft(); else renderNav(); renderNav(); }, 300); };
   bc.onGpt((st) => {
-    S.gpt = st; const orb = $('#aiOrb'); if (orb) orb.outerHTML = aiOrbHtml();
+    S.gpt = st; if (S.auto && S.auto.running) renderAuto(); const orb = $('#aiOrb'); if (orb) orb.outerHTML = aiOrbHtml();
     if (S.view === 'images') live();
   });
   bc.onGptDone((r) => { if (r && r.failed && r.failed.length) toast('⚠️ ' + r.failed.length + ' demande(s) sans résultat : ' + r.failed[0].error); refreshMedia(); });
   bc.onImage(() => refreshMedia());
-  if (bc.onVideoProgress) bc.onVideoProgress((st) => { const was = S.vid && S.vid.running; S.vid = st; if (S.view === 'videos' && (st.running || was)) live(); });
+  if (bc.onVideoProgress) bc.onVideoProgress((st) => { const was = S.vid && S.vid.running; S.vid = st; if (S.auto && S.auto.running) renderAuto(); if (S.view === 'videos' && (st.running || was)) live(); });
   if (bc.onVideoNew) bc.onVideoNew(() => refreshMedia());
   if (bc.onVideoDone) bc.onVideoDone((r) => { if (r && r.failed && r.failed.length) toast('⚠️ ' + r.failed.length + ' vidéo(s) sans résultat : ' + r.failed[0].error); else if (r && r.error) toast('⚠️ ' + r.error); refreshMedia(); });
   bc.onGrokDownload((r) => { if (r.ok) { toast('Clip ' + (r.i + 1) + ' rangé ✓'); refreshMedia(); } else toast('⚠️ ' + r.error); });
