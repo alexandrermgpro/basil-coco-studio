@@ -126,11 +126,19 @@
     if (b) return blockToClip(b);
     return normClip(parseJson(text));
   }
+  // Les gabarits du prompt (« titre court », « … ») ne comptent pas comme une réponse
+  const placeholder = (t) => /^(titre court|…|\.\.\.|ce qu'on voit.*|une ligne.*)$/i.test(String(t || '').trim());
+  /** Isole la réponse : du DERNIER repère de format jusqu'à la fin (le texte peut venir de toute la page). */
+  function cut(kind, text) {
+    const t = clean(text); const marks = { proposals: /=== *PROPOSITION *1\b/gi, hooks: /=== *HOOK *1\b/gi, storyboard: /(TITRE *:|=== *SC[ÈE]NE *1\b)/gi, clip: /=== *SC[ÈE]NE *\d+/gi }[kind];
+    if (!marks) return t; let idx = -1, m; while ((m = marks.exec(t))) idx = m.index; return idx >= 0 ? t.slice(idx) : t;
+  }
   /** La réponse est-elle complète ? (pour savoir quand la récupérer) */
   function complete(kind, text, n) {
+    text = cut(kind, text);
     try {
-      if (kind === 'storyboard') { const r = parseStoryboard(text); return r.clips.length >= (n || 1) && !!r.clips[r.clips.length - 1].grok && /audio/i.test(r.clips[r.clips.length - 1].grok); }
-      if (kind === 'proposals') { const L = parseProposals(text); return L.length >= (n || 3) && L[L.length - 1].scenes.length >= 3; }
+      if (kind === 'storyboard') { const r = parseStoryboard(text); if (r.clips.some(c => placeholder(c.title) || /^l'image de départ, en français/i.test(c.image))) return false; return r.clips.length >= (n || 1) && !!r.clips[r.clips.length - 1].grok && /audio/i.test(r.clips[r.clips.length - 1].grok); }
+      if (kind === 'proposals') { const L = parseProposals(text); return L.length >= (n || 3) && L[L.length - 1].scenes.length >= 3 && !L.some(x => placeholder(x.title) || x.scenes.some(placeholder)); }
       if (kind === 'hooks') { const L = parseHooks(text); return L.length >= 3 && !!L[2].grok; }
       if (kind === 'clip') { const c = parseClip(text); return !!(c.image && c.grok); }
     } catch (_) {}
@@ -405,6 +413,6 @@
 
   const NO_SEARCH = 'IMPORTANT : ne fais AUCUNE recherche sur internet et n\'utilise aucun outil. Réponds tout de suite, directement, uniquement dans le format demandé, sans rien avant ni après.';
   const withNS = (f) => function () { return f.apply(null, arguments) + '\n\n' + NO_SEARCH; };
-  const api = { DURATIONS, durations, CLIP_SEC, CHARACTERS, GENDER, DECOR, STYLE, KINDS, DRAMAS, HOOKS, VOICES, TONES, hooksPrompt: withNS(hooksPrompt), INTENSITY, nClips, totalSec, tc, storyboardPrompt: withNS(storyboardPrompt), ideasPrompt: withNS(ideasPrompt), montagePrompt, clipRewritePrompt: withNS(clipRewritePrompt), reviewPrompt: withNS(reviewPrompt), imagePrompt, grokPrompt, parseJson, normClip, checkClip, parseBlocks, parseStoryboard, parseProposals, parseHooks, parseClip, complete };
+  const api = { DURATIONS, durations, CLIP_SEC, CHARACTERS, GENDER, DECOR, STYLE, KINDS, DRAMAS, HOOKS, VOICES, TONES, hooksPrompt: withNS(hooksPrompt), INTENSITY, nClips, totalSec, tc, storyboardPrompt: withNS(storyboardPrompt), ideasPrompt: withNS(ideasPrompt), montagePrompt, clipRewritePrompt: withNS(clipRewritePrompt), reviewPrompt: withNS(reviewPrompt), imagePrompt, grokPrompt, parseJson, normClip, checkClip, parseBlocks, parseStoryboard, parseProposals, parseHooks, parseClip, complete, cut };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.BCPrompts = api;
 })(typeof window !== 'undefined' ? window : globalThis);

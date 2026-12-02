@@ -57,6 +57,10 @@ function createWindow() {
     try { wc.setBackgroundThrottling(false); } catch (_) {}
     try { wc.setUserAgent(app.userAgentFallback); } catch (_) {}
     googleFriendly(wc);
+    // Le panneau est étroit : on « dézoome » ChatGPT et Grok pour qu'ils gardent leur présentation ordinateur
+    // (la présentation mobile change les boutons et cache des éléments derrière des voiles gris).
+    const zoom = () => { try { wc.setZoomFactor(0.5); } catch (_) {} };
+    wc.on('did-finish-load', zoom); wc.on('did-navigate', zoom); zoom();
     // Les fenêtres de connexion (Google, X, Apple) : même traitement
     wc.on('did-create-window', (w) => { try { w.webContents.setUserAgent(app.userAgentFallback); googleFriendly(w.webContents); } catch (_) {} });
     wc.setWindowOpenHandler(({ url }) => {
@@ -287,15 +291,14 @@ function registerIpc() {
     require('child_process').execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ps1], { windowsHide: true }, (e) => e ? reject(e) : resolve(true));
   }));
   // Secours : lit la dernière réponse de ChatGPT affichée dans le panneau
+  // Lit la réponse de ChatGPT quelle que soit son interface : on prend le texte de toute la page
+  // à partir du DERNIER repère de format (« === PROPOSITION 1 », « TITRE : », « === SCÈNE 1 », « === HOOK 1 »)
   handle('gpt:lastText', (wcId) => gptWc(wcId).executeJavaScript(`(() => {
-    // 1) le dernier bloc de code (ChatGPT y met le JSON) ; 2) sinon le dernier message de ChatGPT ; 3) sinon la fin de la page
-    const root = document.querySelector('main') || document.body;
-    const pres = [...root.querySelectorAll('pre')]; const lp = pres[pres.length - 1];
-    if (lp && /[{]/.test(lp.textContent || '')) return (lp.querySelector('code') || lp).textContent;
-    const m = [...root.querySelectorAll('[data-message-author-role="assistant"], [data-turn="assistant"], .agent-turn, [data-message-role="assistant"]')]; const l = m[m.length - 1];
-    if (l) return l.innerText;
-    return (root.innerText || '').slice(-20000);
-  })()`, true));
+    const full = (document.body.innerText || '').replace(/\\r/g, '');
+    const m = [...document.querySelectorAll('[data-message-author-role="assistant"], [data-turn="assistant"], .agent-turn, [data-message-role="assistant"]')];
+    const last = m.length ? m[m.length - 1].innerText : '';
+    return JSON.stringify({ full: full.slice(-80000), last });
+  })()`, true).then(j => { try { return JSON.parse(j); } catch (_) { return { full: '', last: '' }; } }));
 
   // Grok
   handle('grok:target', (t) => { grokTarget = t; return t; });

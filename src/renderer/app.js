@@ -26,7 +26,7 @@
   let toastT;
   function toast(m) { let t = $('#toast'); if (!t) { t = document.createElement('div'); t.id = 'toast'; t.className = 'toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); } t.textContent = m; t.style.display = ''; t.style.animation = 'none'; void t.offsetWidth; t.style.animation = ''; clearTimeout(toastT); toastT = setTimeout(() => { t.style.display = 'none'; }, 3200); }
   async function copy(text) { try { await navigator.clipboard.writeText(text); toast('Copié ✓'); } catch (_) { toast('Copie impossible'); } }
-  const err = (e) => toast('⚠️ ' + (e && e.message || e));
+  const err = (e) => { if (e && e.message === 'Arrêté') return; toast('⚠️ ' + (e && e.message || e)); };
 
   // ------------------------------------------------------------------ données
   async function loadEps() { S.eps = await bc.list(); if (S.epId && !ep()) S.epId = null; }
@@ -48,25 +48,27 @@
     const id = wvId('chatgpt'); if (!id) throw new Error('Le panneau ChatGPT n\'est pas prêt : ouvre-le et connecte-toi une fois.');
     // Double sécurité : en plus du moteur, on surveille la réponse affichée dans ChatGPT.
     // Dès qu'un JSON complet et stable apparaît (différent de la réponse précédente), on le prend.
-    const base = await bc.gptLastText(id).catch(() => '');
+    const pick = (o) => { o = o || {}; if (!kind) return o.last || ''; const a = P.cut(kind, o.last || ''), b = P.cut(kind, o.full || ''); return P.complete(kind, a, n) ? a : b; };
+    const base = pick(await bc.gptLastText(id).catch(() => null));
     let done = false;
     const watch = new Promise((resolve) => {
       let prev = '', t0 = Date.now();
       const tick = async () => {
         if (done) return;
-        const txt = await bc.gptLastText(id).catch(() => '');
+        const txt = pick(await bc.gptLastText(id).catch(() => null));
         let ok = kind ? P.complete(kind, txt, n) : false; if (!kind) { try { P.parseJson(txt); ok = true; } catch (_) {} }
         if (ok && txt !== base && txt === prev && Date.now() - t0 > 5000) return resolve(txt);
         prev = txt; setTimeout(tick, 2500);
       };
       setTimeout(tick, 4000);
     });
+    const stop = new Promise((_, reject) => { S.cancelAsk = () => reject(new Error('Arrêté')); });
     try {
-      const r = await Promise.race([bc.ask(id, prompt, label, kind, n).then(x => ({ x, eng: true })), watch.then(x => ({ x, eng: false }))]);
+      const r = await Promise.race([stop, bc.ask(id, prompt, label, kind, n).then(x => ({ x: kind ? P.cut(kind, x) : x, eng: true })), watch.then(x => ({ x, eng: false }))]);
       // Réponse trouvée par la surveillance : on libère ChatGPT (sinon le moteur continue d'attendre)
       if (!r.eng && S.gpt && S.gpt.running && (S.gpt.total || 1) <= 1) bc.gptStop().catch(() => {});
       return r.x;
-    } finally { done = true; }
+    } finally { done = true; S.cancelAsk = null; }
   }
 
   // ------------------------------------------------------------------ rendu général
@@ -97,6 +99,7 @@
       '<div class="sp"></div>' +
       (S.update ? '<div class="upd">' + (S.update.state === 'installing' ? '🔄 Installation…' : S.update.state === 'ready' ? '✨ <b>Mise à jour ' + esc(S.update.version) + ' prête</b><br><button class="btn sm green" data-act="installUpdate" style="margin-top:8px">Mettre à jour</button>' : '⬇️ Mise à jour ' + esc(S.update.version) + ' en téléchargement…' + (S.update.pct ? ' ' + S.update.pct + ' %' : '')) + '</div>' : '') +
       aiOrbHtml() +
+      ((S.gpt && S.gpt.running) || Object.values(S.busy).some(Boolean) ? '<button class="btn sm red" data-act="stopAll" style="margin:4px 2px">■ Stopper ChatGPT</button>' : '') +
       '<button class="btn sm" data-act="checkUpdate" style="margin:4px 2px">🔄 Rechercher une mise à jour</button>' +
       '<div class="foot">v' + esc(S.info.version || '') + ' · ' + (bc.isApp ? 'Appli Windows' : 'Aperçu') + '</div>';
     updBar();
@@ -156,7 +159,7 @@
     const verified = clips.filter(c => c.ok).length;
     const k = e.kind || 'recette';
     const waiting = S.busy.sb || S.busy.ideas || S.busy.hooks || S.busy.rw || S.busy.review;
-    let h = (waiting ? '<div class="note" style="margin-bottom:14px;align-items:center">⏳ <span style="flex:1">ChatGPT travaille… Si sa réponse est déjà affichée dans le panneau et que rien ne bouge ici, récupère-la.</span><button class="btn sm gold" data-act="rescue">📥 Récupérer la réponse de ChatGPT</button></div>' : '') + '<div class="head"><div><div class="kicker">' + esc(tag(e)) + ' · Storyboard</div><h1><input type="text" id="epTitle" value="' + esc(e.title || '') + '" placeholder="Titre de l\'épisode" style="font:inherit;background:none;border:0;padding:0;width:min(640px,60vw);color:var(--ink)"></h1>' +
+    let h = (waiting ? '<div class="note" style="margin-bottom:14px;align-items:center">⏳ <span style="flex:1">ChatGPT travaille… Si sa réponse est déjà affichée dans le panneau et que rien ne bouge ici, récupère-la.</span><button class="btn sm gold" data-act="rescue">📥 Récupérer la réponse</button><button class="btn sm red" data-act="stopAll">■ Stopper</button></div>' : '') + '<div class="head"><div><div class="kicker">' + esc(tag(e)) + ' · Storyboard</div><h1><input type="text" id="epTitle" value="' + esc(e.title || '') + '" placeholder="Titre de l\'épisode" style="font:inherit;background:none;border:0;padding:0;width:min(640px,60vw);color:var(--ink)"></h1>' +
       '<p>' + (e.logline ? esc(e.logline) : (k === 'astuce' ? 'Écris l\'astuce, puis choisis une façon de la raconter : ChatGPT écrit les ' + N + ' scènes.' : 'Remplis la recette ou l\'idée : ChatGPT propose 3 histoires avec un drama, tu choisis, il écrit les ' + N + ' scènes.')) + '</p></div>' +
       '<div class="row"><span class="pill">⏱️ ' + (N * P.CLIP_SEC) + ' s · ' + N + ' scènes de ' + P.CLIP_SEC + ' s</span>' + (clips.length ? '<span class="pill ' + (verified === clips.length ? 'ok' : 'warn') + '">✓ ' + verified + '/' + clips.length + ' vérifiés</span>' : '') + '</div></div>';
 
@@ -172,8 +175,7 @@
       '<div class="col" style="gap:8px">' + lab('VOIX OFF') + '<button class="chip' + (e.voiceOver ? ' on' : '') + '" data-act="toggleVo" title="ChatGPT écrit une phrase anglaise par scène ; la voix est fabriquée ensuite dans Montage">🎙️ ' + (e.voiceOver ? 'Voix off anglaise' : 'Sans voix') + '</button></div></div>' +
       refsPicker(e) +
       '<label class="f"><span>Consignes <span class="h">(facultatif)</span></span><textarea id="epNotes" rows="2" placeholder="' + (astuce ? 'Ex. pour les gens qui ratent toujours leur mayo' : 'Ex. Coco veut goûter la pâte crue, Basil l\'en empêche…') + '">' + esc(e.notes || '') + '</textarea></label>' +
-      '<div class="row"><button class="btn gold big" data-act="ideas"' + (S.busy.ideas ? ' disabled' : '') + '>' + (S.busy.ideas ? '<span class="spin"></span> ChatGPT écrit 3 propositions…' : '💡 ' + (astuce ? '3 façons de la raconter' : '3 propositions d\'histoire')) + '</button>' +
-      '<button class="btn" data-act="genSb"' + (S.busy.sb ? ' disabled' : '') + '>' + (S.busy.sb ? '<span class="spin"></span> Écriture des prompts…' : '✨ ' + (clips.length ? 'Réécrire' : 'Écrire') + ' les prompts directement') + '</button>' +
+      '<div class="row"><button class="btn gold big" data-act="ideas"' + (S.busy.ideas ? ' disabled' : '') + '>' + (S.busy.ideas ? '<span class="spin"></span> ChatGPT écrit 3 propositions…' : '✨ Écrire le storyboard · 3 propositions') + '</button>' +
       '<button class="btn ghost sm" data-act="copySbPrompt" title="Pour le coller toi-même dans ChatGPT">Copier le prompt</button><button class="btn ghost sm" data-act="pasteSb">Coller une réponse</button></div>' +
       '</div>';
     pitch += '<div class="glass pad col">';
@@ -465,6 +467,9 @@
         }
         case 'voAll': return speakAll();
         case 'validateImgs': patch({ imgValidated: true }, true); S.view = 'videos'; await loadMedia(); toast('Images validées ✓ · place aux vidéos'); return render();
+        case 'rescue': return rescue();
+        case 'stopAll': return stopAll();
+        case 'ideasClear': patch({ ideas: [], ideaPick: null }); return soft();
         case 'togglePitch': S.pitchOpen = !S.pitchOpen; return soft();
         case 'validateSb': {
           patch({ sbValidated: true, clips: (e.clips || []).map(c => Object.assign({}, c, { ok: true })) }, true);
@@ -513,9 +518,17 @@
   });
 
   // Secours : récupère la réponse affichée dans ChatGPT et la range au bon endroit
+  // ■ Stopper : arrête ChatGPT et tout ce qui attend une réponse
+  async function stopAll() {
+    try { await bc.gptStop(); } catch (_) {}
+    if (S.cancelAsk) try { S.cancelAsk(); } catch (_) {}
+    for (const k of Object.keys(S.busy)) S.busy[k] = false;
+    toast('■ Arrêté'); soft();
+  }
+
   async function rescue() {
     const id = wvId('chatgpt'); if (!id) return toast('Ouvre le panneau ChatGPT');
-    const txt = await bc.gptLastText(id);
+    const o = await bc.gptLastText(id) || {}; const txt = (o.last && o.last.length > 40 ? o.last + '\n' : '') + (o.full || '');
     try {
       if (S.busy.ideas || P.complete('proposals', txt, 1)) { const L = P.parseProposals(txt).slice(0, 3); if (L.length) { patch({ ideas: L, ideaPick: null }, true); S.busy.ideas = false; toast('Propositions récupérées ✓'); return soft(); } }
       if (S.busy.hooks) { const L = P.parseHooks(txt); if (L.length) { S.busy.hooks = false; hooksModal(L.slice(0, 3)); return soft(); } }
