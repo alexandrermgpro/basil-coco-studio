@@ -380,7 +380,25 @@ function setupUpdater() {
     autoUpdater.on('update-downloaded', (i) => tell({ state: 'ready', version: i.version }));
     autoUpdater.on('error', () => {});
     // true, true = installation silencieuse + relance automatique de l'appli
-    ipcMain.handle('update:install', () => { setImmediate(() => autoUpdater.quitAndInstall(true, true)); return true; });
+    // Comme TED : on range tout (ChatGPT/Grok détachés, fenêtres fermées), installation SILENCIEUSE,
+    // relance automatique ; filet de sécurité : si l'appli est encore là après 15 s, on la ferme de force
+    // pour que l'installateur puisse finir et relancer la nouvelle version.
+    ipcMain.handle('update:install', () => {
+      if (!lastUpdate || lastUpdate.state !== 'ready') return false;
+      tell({ state: 'installing', version: lastUpdate.version });
+      setTimeout(() => {
+        try {
+          const { webContents } = require('electron');
+          for (const wc of webContents.getAllWebContents()) { try { if (wc.debugger.isAttached()) wc.debugger.detach(); } catch (_) {} }
+          if (gpt) try { gpt.stop(); } catch (_) {}
+          app.removeAllListeners('window-all-closed');
+          for (const w of BrowserWindow.getAllWindows()) { try { w.removeAllListeners('close'); w.destroy(); } catch (_) {} }
+        } catch (_) {}
+        try { autoUpdater.quitAndInstall(true, true); } catch (e) { tell({ state: 'error', error: e.message }); return; }
+        setTimeout(() => { try { app.exit(0); } catch (_) {} }, 15000);
+      }, 500);
+      return true;
+    });
     ipcMain.handle('update:check', () => autoUpdater.checkForUpdates().then(r => ({ version: r && r.updateInfo && r.updateInfo.version })).catch(e => ({ error: e.message })));
     autoUpdater.checkForUpdates().catch(() => {});
     setInterval(() => autoUpdater.checkForUpdates().catch(() => {}), 30 * 60 * 1000);

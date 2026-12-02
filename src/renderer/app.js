@@ -95,7 +95,7 @@
       (e ? '<button class="epchip" data-go="episodes"><small>' + esc(tag(e)) + ' · ' + esc((P.KINDS[e.kind] || {}).label || '') + '</small><b>' + esc(e.title || 'Sans titre') + '</b></button>' : '') +
       TABS.map(t => '<button class="tab' + (S.view === t.k ? ' on' : '') + '" data-go="' + t.k + '"><span class="ic">' + t.ic + '</span><span>' + t.t + (t.sub ? '<br><span class="tiny muted" style="font-weight:600">' + t.sub + '</span>' : '') + '</span>' + (count[t.k] ? '<span class="n' + (ok[t.k] ? ' ok' : '') + '">' + count[t.k] + '</span>' : '') + '</button>').join('') +
       '<div class="sp"></div>' +
-      (S.update ? '<div class="upd">' + (S.update.state === 'ready' ? '✨ <b>Mise à jour ' + esc(S.update.version) + ' prête</b><br><button class="btn sm green" data-act="installUpdate" style="margin-top:8px">Mettre à jour</button>' : '⬇️ Mise à jour ' + esc(S.update.version) + ' en téléchargement…' + (S.update.pct ? ' ' + S.update.pct + ' %' : '')) + '</div>' : '') +
+      (S.update ? '<div class="upd">' + (S.update.state === 'installing' ? '🔄 Installation…' : S.update.state === 'ready' ? '✨ <b>Mise à jour ' + esc(S.update.version) + ' prête</b><br><button class="btn sm green" data-act="installUpdate" style="margin-top:8px">Mettre à jour</button>' : '⬇️ Mise à jour ' + esc(S.update.version) + ' en téléchargement…' + (S.update.pct ? ' ' + S.update.pct + ' %' : '')) + '</div>' : '') +
       aiOrbHtml() +
       '<button class="btn sm" data-act="checkUpdate" style="margin:4px 2px">🔄 Rechercher une mise à jour</button>' +
       '<div class="foot">v' + esc(S.info.version || '') + ' · ' + (bc.isApp ? 'Appli Windows' : 'Aperçu') + '</div>';
@@ -111,10 +111,10 @@
   // Grand bandeau en haut quand une mise à jour arrive (impossible à rater)
   function updBar() {
     let b = $('#updBar'); const u = S.update;
-    if (!u) { if (b) b.remove(); return; }
+    if (!u || u.state === 'error') { if (b) b.remove(); if (u && u.state === 'error') toast('⚠️ Mise à jour : ' + (u.error || 'erreur')); return; }
     if (!b) { b = document.createElement('div'); b.id = 'updBar'; document.body.appendChild(b); }
     b.className = 'updbar' + (u.state === 'ready' ? ' ready' : '');
-    b.innerHTML = u.state === 'ready'
+    b.innerHTML = u.state === 'installing' ? '<span class="e">🔄</span><span><b>Installation de la version ' + esc(u.version) + '…</b><br><span class="small">L\'appli se ferme et se relance toute seule dans quelques secondes.</span></span>' : u.state === 'ready'
       ? '<span class="e">✨</span><span><b>Nouvelle version ' + esc(u.version) + ' prête</b><br><span class="small">Un clic : l\'appli se met à jour et se relance (environ 20 secondes).</span></span><button class="btn gold big" data-act="installUpdate">Mettre à jour maintenant</button>'
       : '<span class="e">⬇️</span><span><b>Nouvelle version ' + esc(u.version) + ' en téléchargement…</b><br><span class="small">Tu peux continuer à travailler.</span></span><div class="prog" style="width:220px;margin:0"><i style="width:' + (u.pct || 3) + '%"></i></div><span class="small" style="font-weight:800">' + (u.pct || 0) + ' %</span>';
   }
