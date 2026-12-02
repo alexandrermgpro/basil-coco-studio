@@ -538,6 +538,8 @@
     saveUI();
   }
   $('#dockClose').onclick = () => { S.dockOpen = false; dockSync(); if (S.view === 'images') soft(); };
+  $('#dockLogin').onclick = () => { if (bc.aiLogin) bc.aiLogin(S.ai).then(() => toast('Connecte-toi dans la fenêtre qui s\'ouvre')).catch(err); };
+  if (bc.onAiLogin) bc.onAiLogin(({ ai }) => { const w = $('#wv-' + ai); try { w.loadURL((ai === 'chatgpt' ? S.info.chatUrl : S.info.grokUrl) || AI_URL[ai]); } catch (_) {} toast((ai === 'grok' ? 'Grok' : 'ChatGPT') + ' rechargé ✓'); });
   $('#dockReload').onclick = () => { const w = $('#wv-' + S.ai); try { w.reload(); } catch (_) {} };
   $('#aiOrb').onclick = () => { S.dockOpen = !S.dockOpen; dockSync(); if (S.view === 'images') soft(); };
 

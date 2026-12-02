@@ -79,6 +79,27 @@ function googleFriendly(wc) {
   wc.on('did-start-navigation', (_e, url, inPlace, isMain) => { if (isMain !== false) sync(url); });
   wc.on('will-redirect', (_e, url) => sync(url));
 }
+// Connexion dans une vraie fenêtre (même session que le panneau) : la connexion Google y passe mieux
+// que dans le panneau intégré. À la fermeture, le panneau est rechargé et reste connecté.
+function loginWindow(ai) {
+  const partition = ai === 'grok' ? GROK_PARTITION : GPT_PARTITION;
+  const url = ai === 'grok' ? 'https://accounts.x.ai/sign-in?redirect=grok-com' : 'https://chatgpt.com/auth/login';
+  const w = new BrowserWindow({ width: 560, height: 780, parent: win, title: 'Connexion ' + (ai === 'grok' ? 'Grok' : 'ChatGPT'), autoHideMenuBar: true, icon: ICON,
+    webPreferences: { partition, contextIsolation: true, sandbox: true } });
+  const ua = (u) => /^https:\/\/accounts\.google\./.test(u || '') ? FIREFOX_UA : app.userAgentFallback;
+  w.webContents.setUserAgent(ua(url));
+  googleFriendly(w.webContents);
+  w.webContents.setWindowOpenHandler(() => ({ action: 'allow', overrideBrowserWindowOptions: { width: 520, height: 720, autoHideMenuBar: true, parent: w } }));
+  w.webContents.on('did-create-window', (c) => { c.webContents.setUserAgent(app.userAgentFallback); googleFriendly(c.webContents); });
+  // Connexion réussie (retour sur grok.com ou chatgpt.com) : on ferme la fenêtre tout seul
+  w.webContents.on('did-navigate', (_e, u) => {
+    if ((ai === 'grok' && /^https:\/\/grok\.com\/(?!sign)/.test(u)) || (ai === 'chatgpt' && /^https:\/\/chatgpt\.com\/($|\?|c\/|g\/)/.test(u))) setTimeout(() => { if (!w.isDestroyed()) w.close(); }, 1500);
+  });
+  w.on('closed', () => send('ai:login-closed', { ai }));
+  w.loadURL(url);
+  return true;
+}
+
 function googleHeaders(partition) {
   session.fromPartition(partition).webRequest.onBeforeSendHeaders({ urls: ['https://accounts.google.com/*', 'https://accounts.google.fr/*'] }, (d, cb) => {
     const h = Object.assign({}, d.requestHeaders); h['User-Agent'] = FIREFOX_UA;
@@ -246,6 +267,8 @@ function registerIpc() {
   handle('gpt:resume', () => gpt && gpt.resume());
   handle('gpt:stop', () => gpt && gpt.stop());
   handle('gpt:cancel', (id) => gpt && gpt.cancel(id));
+
+  handle('ai:login', (ai) => loginWindow(ai));
 
   // Grok
   handle('grok:target', (t) => { grokTarget = t; return t; });
