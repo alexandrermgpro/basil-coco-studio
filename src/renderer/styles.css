@@ -295,3 +295,8 @@ input[type=range]{accent-color:var(--gold);width:100%}
 .voice{display:flex;flex-direction:column;gap:2px;text-align:left;padding:10px 12px;border-radius:14px;border:1px solid var(--edge);background:var(--glass);cursor:pointer;color:var(--ink)}
 .voice.on{border-color:var(--gold);background:rgba(243,192,79,.12)}
 .voice b{font-family:var(--f-display);font-size:1.05rem}
+
+/* ---------- bandeau de mise à jour ---------- */
+.updbar{position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:85;display:flex;align-items:center;gap:16px;padding:12px 14px 12px 18px;border-radius:20px;background:#17201a;border:1px solid rgba(92,194,124,.45);box-shadow:0 24px 50px -16px rgba(0,0,0,.85);animation:toastIn .5s var(--ease);max-width:calc(100vw - 280px)}
+.updbar.ready{border-color:var(--gold);box-shadow:0 0 0 4px rgba(243,192,79,.18),0 24px 50px -16px rgba(0,0,0,.85);animation:toastIn .5s var(--ease),pulse 2s 1s ease-in-out infinite}
+.updbar .e{font-size:28px}

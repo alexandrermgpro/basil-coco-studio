@@ -46,7 +46,23 @@
   function wvId(ai) { const w = $('#wv-' + ai); try { return w && w.getWebContentsId ? w.getWebContentsId() : null; } catch (_) { return null; } }
   async function ask(prompt, label) {
     const id = wvId('chatgpt'); if (!id) throw new Error('Le panneau ChatGPT n\'est pas prêt : ouvre-le et connecte-toi une fois.');
-    return bc.ask(id, prompt, label);
+    // Double sécurité : en plus du moteur, on surveille la réponse affichée dans ChatGPT.
+    // Dès qu'un JSON complet et stable apparaît (différent de la réponse précédente), on le prend.
+    const base = await bc.gptLastText(id).catch(() => '');
+    let done = false;
+    const watch = new Promise((resolve) => {
+      let prev = '', t0 = Date.now();
+      const tick = async () => {
+        if (done) return;
+        const txt = await bc.gptLastText(id).catch(() => '');
+        let ok = false; try { P.parseJson(txt); ok = true; } catch (_) {}
+        if (ok && txt !== base && txt === prev && Date.now() - t0 > 8000) return resolve(txt);
+        prev = txt; setTimeout(tick, 4000);
+      };
+      setTimeout(tick, 6000);
+    });
+    try { return await Promise.race([bc.ask(id, prompt, label), watch]); }
+    finally { done = true; }
   }
 
   // ------------------------------------------------------------------ rendu général
@@ -75,8 +91,20 @@
       (e ? '<button class="epchip" data-go="episodes"><small>' + esc(tag(e)) + ' · ' + esc((P.KINDS[e.kind] || {}).label || '') + '</small><b>' + esc(e.title || 'Sans titre') + '</b></button>' : '') +
       TABS.map(t => '<button class="tab' + (S.view === t.k ? ' on' : '') + '" data-go="' + t.k + '"><span class="ic">' + t.ic + '</span><span>' + t.t + (t.sub ? '<br><span class="tiny muted" style="font-weight:600">' + t.sub + '</span>' : '') + '</span>' + (count[t.k] ? '<span class="n' + (ok[t.k] ? ' ok' : '') + '">' + count[t.k] + '</span>' : '') + '</button>').join('') +
       '<div class="sp"></div>' +
-      (S.update ? '<div class="upd">' + (S.update.state === 'ready' ? '✨ <b>Mise à jour ' + esc(S.update.version) + ' prête</b><br><button class="btn sm green" data-act="installUpdate" style="margin-top:8px">Redémarrer et mettre à jour</button>' : '⬇️ Mise à jour ' + esc(S.update.version) + ' en téléchargement…' + (S.update.pct ? ' ' + S.update.pct + ' %' : '')) + '</div>' : '') +
+      (S.update ? '<div class="upd">' + (S.update.state === 'ready' ? '✨ <b>Mise à jour ' + esc(S.update.version) + ' prête</b><br><button class="btn sm green" data-act="installUpdate" style="margin-top:8px">Mettre à jour</button>' : '⬇️ Mise à jour ' + esc(S.update.version) + ' en téléchargement…' + (S.update.pct ? ' ' + S.update.pct + ' %' : '')) + '</div>' : '') +
+      '<button class="btn sm" data-act="checkUpdate" style="margin:4px 2px">🔄 Rechercher une mise à jour</button>' +
       '<div class="foot">v' + esc(S.info.version || '') + ' · ' + (bc.isApp ? 'Appli Windows' : 'Aperçu') + '</div>';
+    updBar();
+  }
+  // Grand bandeau en haut quand une mise à jour arrive (impossible à rater)
+  function updBar() {
+    let b = $('#updBar'); const u = S.update;
+    if (!u) { if (b) b.remove(); return; }
+    if (!b) { b = document.createElement('div'); b.id = 'updBar'; document.body.appendChild(b); }
+    b.className = 'updbar' + (u.state === 'ready' ? ' ready' : '');
+    b.innerHTML = u.state === 'ready'
+      ? '<span class="e">✨</span><span><b>Nouvelle version ' + esc(u.version) + ' prête</b><br><span class="small">Un clic : l\'appli se met à jour et se relance (environ 20 secondes).</span></span><button class="btn gold big" data-act="installUpdate">Mettre à jour maintenant</button>'
+      : '<span class="e">⬇️</span><span><b>Nouvelle version ' + esc(u.version) + ' en téléchargement…</b><br><span class="small">Tu peux continuer à travailler.</span></span><div class="prog" style="width:220px;margin:0"><i style="width:' + (u.pct || 3) + '%"></i></div><span class="small" style="font-weight:800">' + (u.pct || 0) + ' %</span>';
   }
   const tag = (e) => (e.kind === 'histoire' ? 'Hist' : e.kind === 'astuce' ? 'Astuce' : 'Ep') + (e.num || '');
 
@@ -114,7 +142,8 @@
     const e = ep(); const clips = e.clips || []; const N = clips.length || P.nClips(e);
     const verified = clips.filter(c => c.ok).length;
     const k = e.kind || 'recette';
-    let h = '<div class="head"><div><div class="kicker">' + esc(tag(e)) + ' · Storyboard</div><h1><input type="text" id="epTitle" value="' + esc(e.title || '') + '" placeholder="Titre de l\'épisode" style="font:inherit;background:none;border:0;padding:0;width:min(640px,60vw);color:var(--ink)"></h1>' +
+    const waiting = S.busy.sb || S.busy.ideas || S.busy.hooks || S.busy.rw || S.busy.review;
+    let h = (waiting ? '<div class="note" style="margin-bottom:14px;align-items:center">⏳ <span style="flex:1">ChatGPT travaille… Si sa réponse est déjà affichée dans le panneau et que rien ne bouge ici, récupère-la.</span><button class="btn sm gold" data-act="rescue">📥 Récupérer la réponse de ChatGPT</button></div>' : '') + '<div class="head"><div><div class="kicker">' + esc(tag(e)) + ' · Storyboard</div><h1><input type="text" id="epTitle" value="' + esc(e.title || '') + '" placeholder="Titre de l\'épisode" style="font:inherit;background:none;border:0;padding:0;width:min(640px,60vw);color:var(--ink)"></h1>' +
       '<p>' + (e.logline ? esc(e.logline) : 'Choisis le format et le drama, puis laisse ChatGPT écrire les ' + N + ' clips. Tout reste modifiable.') + '</p></div>' +
       '<div class="row"><span class="pill">⏱️ ' + (N * P.CLIP_SEC) + ' s · ' + N + ' clips de ' + P.CLIP_SEC + ' s</span>' + (clips.length ? '<span class="pill ' + (verified === clips.length ? 'ok' : 'warn') + '">✓ ' + verified + '/' + clips.length + ' vérifiés</span>' : '') + '</div></div>';
 
@@ -375,6 +404,7 @@
           catch (x) { err(x); }
           S.busy.ideas = false; return soft();
         }
+        case 'rescue': return rescue();
         case 'ideasClear': patch({ ideas: [], ideaPick: null }); return soft();
         case 'hooks': {
           S.busy.hooks = true; soft();
@@ -418,10 +448,23 @@
         case 'pickRoot': { const r = await bc.pickRoot(); if (r) { S.info = await bc.info(); await loadEps(); toast('Dossier changé ✓'); soft(); } return; }
         case 'openRoot': return bc.open(S.info.root);
         case 'installUpdate': toast('Mise à jour en cours, l\'appli va se relancer…'); return bc.installUpdate();
-        case 'checkUpdate': { const r = bc.checkUpdate ? await bc.checkUpdate() : null; if (r && r.dev) return toast('Version de développement : pas de mise à jour automatique'); if (r && r.error) return toast('⚠️ ' + r.error); return toast(r && r.version && r.version !== S.info.version ? 'Version ' + r.version + ' trouvée : téléchargement…' : 'Tu as la dernière version ✓'); }
+        case 'checkUpdate': { const r = bc.checkUpdate ? await bc.checkUpdate() : null; if (r && r.dev) return toast('Version de développement : pas de mise à jour automatique'); if (r && r.error) return toast('⚠️ ' + r.error); if (r && r.version && r.version !== S.info.version) { S.update = S.update || { state: 'download', version: r.version }; renderNav(); return toast('Version ' + r.version + ' trouvée : téléchargement…'); } return toast('Tu as la dernière version ✓ (' + S.info.version + ')'); }
       }
     } catch (x) { err(x); }
   });
+
+  // Secours : récupère la réponse affichée dans ChatGPT et la range au bon endroit
+  async function rescue() {
+    const e = ep(); const id = wvId('chatgpt'); if (!id) return toast('Ouvre le panneau ChatGPT');
+    const txt = await bc.gptLastText(id); let r;
+    try { r = P.parseJson(txt); } catch (_) { return toast('⚠️ Pas de réponse JSON complète dans ChatGPT pour l\'instant'); }
+    if (Array.isArray(r.ideas)) { patch({ ideas: r.ideas.filter(x => x && x.title).slice(0, 8), ideaPick: null }, true); S.busy.ideas = false; toast('Idées récupérées ✓'); }
+    else if (Array.isArray(r.hooks)) { S.busy.hooks = false; hooksModal(r.hooks.slice(0, 3)); }
+    else if (Array.isArray(r.clips)) { applyStoryboard(txt); S.busy.sb = false; S.busy.review = false; }
+    else if (r.image || r.grok) { setClip(S.sel, Object.assign(P.normClip(r), { ok: false })); S.busy.rw = false; toast('Clip récupéré ✓'); }
+    else return toast('⚠️ Réponse non reconnue');
+    soft();
+  }
 
   async function rewrite() {
     const e = ep(); const i = S.sel; S.busy.rw = true; soft();

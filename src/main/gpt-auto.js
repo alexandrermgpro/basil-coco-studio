@@ -1,4 +1,5 @@
-// Moteur repris de TED Manager (Annonce IA). Seule modification : réponse écrite lue jusqu'à 30 000 caractères (storyboards).
+// Moteur repris de TED Manager (Annonce IA). Modifications : réponse écrite lue jusqu'à 30 000 caractères (storyboards) ;
+// option c.accept(texte) pour reconnaître une réponse complète (JSON) même si l'attente normale échoue.
 // Auto-Pilotematique de ChatGPT (page intégrée au studio, ton compte ChatGPT habituel).
 // Pour chaque commande : nouvelle discussion (option), photos jointes, prompt collé, envoi,
 // attente de la fin de génération, téléchargement des images et rangement sous le bon article.
@@ -453,9 +454,10 @@ class GptAutomation {
               const until = this.now() + 240000;
               while (this.now() < until && !this.state.stopped) {
                 const st = await this._state().catch(() => null);
-                const t = String((st?.text && /TITRE|DESCRIPTION/i.test(st.text) ? st.text : st?.tail) || '');
+                const t = c.accept ? String(st?.text || '') : String((st?.text && /TITRE|DESCRIPTION/i.test(st.text) ? st.text : st?.tail) || '');
                 if (t !== last) { last = t; since = this.now(); }
-                if (t.length > 20 && /DESCRIPTION/i.test(t) && !st.generating && this.now() - since > 8000) { txt = t; break; }
+                const okTxt = c.accept ? c.accept(t) : (t.length > 20 && /DESCRIPTION/i.test(t));
+                if (okTxt && !st.generating && this.now() - since > 4000) { txt = t; break; }
                 await sleep(1000);
               }
               if (txt) { this.onText(c, txt); report.ok++; this._emit({ index: i + 1, step: 'annonce rédigée' }); }

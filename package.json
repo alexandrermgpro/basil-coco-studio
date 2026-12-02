@@ -1,6 +1,6 @@
 {
   "name": "basil-coco-studio",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "Basil et Coco Studio : storyboard, images ChatGPT, vidéos Grok Imagine et montage, sans API",
   "main": "src/main/main.js",
   "author": "Alexandre",

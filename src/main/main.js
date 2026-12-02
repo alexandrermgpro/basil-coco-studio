@@ -201,7 +201,7 @@ function askChatGPT(wcId, prompt, label) {
   const id = 'txt-' + Date.now().toString(36);
   return new Promise((resolve, reject) => {
     textWaiters.set(id, { resolve, reject });
-    try { startGpt(wcId, [{ id, label: label || 'Storyboard', files: [], prompt, slots: [], expectText: true, newChat: true }], { startNewChat: true }); }
+    try { startGpt(wcId, [{ id, label: label || 'Storyboard', files: [], prompt, slots: [], expectText: true, newChat: true, accept: (t) => { try { P.parseJson(t); return true; } catch (_) { return false; } } }], { startNewChat: true }); }
     catch (e) { textWaiters.delete(id); reject(e); }
   });
 }
@@ -269,6 +269,8 @@ function registerIpc() {
   handle('gpt:cancel', (id) => gpt && gpt.cancel(id));
 
   handle('ai:login', (ai) => loginWindow(ai));
+  // Secours : lit la dernière réponse de ChatGPT affichée dans le panneau
+  handle('gpt:lastText', (wcId) => gptWc(wcId).executeJavaScript(`(() => { const m = [...document.querySelectorAll('[data-message-author-role="assistant"]')]; const l = m[m.length - 1]; return l ? l.innerText : ''; })()`, true));
 
   // Grok
   handle('grok:target', (t) => { grokTarget = t; return t; });
