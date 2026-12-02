@@ -114,6 +114,17 @@ class Store {
     fs.copyFileSync(src, dst); return dst;
   }
 
+  clipCandDir(ep) { return path.join(ep._dir, 'clips', 'a-valider'); }
+  clipCandidates(ep, i) {
+    const d = this.clipCandDir(ep); if (!fs.existsSync(d)) return [];
+    return fs.readdirSync(d).filter(f => /\.(mp4|mov|webm)$/i.test(f) && f.startsWith('clip-' + (i + 1) + '-')).sort().map(f => path.join(d, f));
+  }
+  addClipCandidate(ep, i, buffer) {
+    const f = path.join(this.clipCandDir(ep), 'clip-' + (i + 1) + '-' + uid() + '.mp4');
+    fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, buffer); return f;
+  }
+  keepClip(ep, i, file) { const dst = this.setClip(ep, i, file); try { fs.unlinkSync(file); } catch (_) {} return dst; }
+
   // ---------- voix off ----------
   voPath(ep, i) { return path.join(ep._dir, 'voix', 'clip-' + (i + 1) + '.wav'); }
   vo(ep, i) { const p = this.voPath(ep, i); return fs.existsSync(p) ? p : null; }

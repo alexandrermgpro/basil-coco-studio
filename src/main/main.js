@@ -8,6 +8,7 @@ const fs = require('fs');
 const { pathToFileURL } = require('url');
 const { Store } = require('./store');
 const { GptAutomation, PROVIDERS } = require('./gpt-auto');
+const { GrokAutomation } = require('./grok-auto');
 const P = require('../shared/prompts');
 const montage = require('./montage');
 
@@ -167,6 +168,7 @@ const CLICK_LAST_LINK = `(() => {
 
 // ---------------------------------------------------------------- ChatGPT automatique
 let gpt = null;           // GptAutomation en cours
+let grokAuto = null;      // GrokAutomation en cours
 const textWaiters = new Map(); // id de commande → { resolve, reject }
 function driverFor(wc, referer) {
   return {
@@ -270,7 +272,7 @@ function registerIpc() {
     const ep = store.find(id); if (!ep) throw new Error('Épisode introuvable');
     const n = Math.max((ep.clips || []).length, P.nClips(ep));
     const out = [];
-    for (let i = 0; i < n; i++) out.push({ kept: store.kept(ep, i), candidates: store.candidates(ep, i), clip: store.clip(ep, i), vo: store.vo(ep, i) });
+    for (let i = 0; i < n; i++) out.push({ kept: store.kept(ep, i), candidates: store.candidates(ep, i), clip: store.clip(ep, i), clipCands: store.clipCandidates(ep, i), vo: store.vo(ep, i) });
     const mdir = path.join(ep._dir, 'montage');
     const montages = fs.existsSync(mdir) ? fs.readdirSync(mdir).filter(f => /\.mp4$/i.test(f)).map(f => path.join(mdir, f)) : [];
     return { clips: out, montages, dir: ep._dir };
@@ -313,6 +315,31 @@ function registerIpc() {
     const ext = img.mime.includes('png') ? '.png' : img.mime.includes('webp') ? '.webp' : '.jpg';
     const f = store.addCandidate(ep, i, img.buffer, ext); send('images:new', { epId, i, file: f }); return f;
   });
+  // ---- Grok Imagine automatique : une vidéo après l'autre, chacune arrive « à valider »
+  handle('video:generate', (wcId, epId, indexes, fix) => {
+    const ep = store.find(epId); if (!ep) throw new Error('Épisode introuvable');
+    const items = indexes.map(i => {
+      const cur = store.find(epId) || ep; const img = store.kept(cur, i);
+      if (!img) throw new Error('La scène ' + (i + 1) + ' n\'a pas d\'image gardée : valide d\'abord les images.');
+      const f = String(fix || '').trim().slice(0, 400);
+      return { id: 'vid-' + epId + '-' + i + '-' + Date.now().toString(36), i, epId, label: 'Clip ' + (i + 1), image: img,
+        prompt: P.grokPrompt(cur, i) + (f ? ' CORRECTION À APPLIQUER : ' + f : ''), refs: ['@Décor', '@Coco', '@Basil'] };
+    });
+    if (grokAuto && grokAuto.state.running && !grokAuto.state.stopped && grokAuto.enqueue(items)) return { queued: true };
+    const wc = gptWc(wcId); try { wc.setBackgroundThrottling(false); } catch (_) {}
+    const drv = driverFor(wc, 'https://grok.com/');
+    drv.fetchVideo = async (src) => {
+      const r = await wc.session.fetch(src, { headers: { Referer: 'https://grok.com/' } });
+      if (!r.ok) throw new Error('téléchargement refusé (' + r.status + ')');
+      const buffer = Buffer.from(await r.arrayBuffer()); if (buffer.length < 20000) throw new Error('vidéo vide'); return buffer;
+    };
+    grokAuto = new GrokAutomation({ driver: drv, onProgress: (st) => send('video:progress', st),
+      saveVideo: async (c, buf) => { const e2 = store.find(c.epId); const f = store.addClipCandidate(e2, c.i, buf); send('video:new', { epId: c.epId, i: c.i, file: f }); } });
+    grokAuto.run(items).then(rep => send('video:done', rep)).catch(e => send('video:done', { error: e.message }));
+    return { queued: false };
+  });
+  handle('video:stop', () => grokAuto && grokAuto.stop());
+  handle('video:keep', (epId, i, file) => { const ep = store.find(epId); return store.keepClip(ep, i, file); });
   handle('img:keep', (epId, i, file) => { const ep = store.find(epId); return store.keep(ep, i, file); });
   handle('img:discard', (file) => store.discard(file));
   handle('img:import', async (epId, i) => {
