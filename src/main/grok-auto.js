@@ -145,6 +145,7 @@ class GrokAutomation {
             this._emit({ step: c.label + ' · récupération' });
             const video = await this.driver.fetchVideo(src);
             await this.saveVideo(c, video);
+            this._ev(`document.querySelectorAll('video,audio').forEach(v => { v.muted = true; try { v.pause(); } catch (_) {} }); return 1`).catch(() => {});
             c.state = 'faite'; report.ok++; lastErr = null; break;
           } catch (e) { lastErr = e; if (this.state.stopped) break; this._emit({ step: c.label + ' · ' + e.message + ' · nouvel essai' }); await sleep(2000); }
         }

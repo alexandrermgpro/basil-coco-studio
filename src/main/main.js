@@ -530,8 +530,23 @@ app.whenReady().then(() => {
   protocol.handle('bcfile', (req) => {
     const u = new URL(req.url); const p = decodeURIComponent(u.searchParams.get('p') || '');
     if (!p || !path.resolve(p).startsWith(path.resolve(settings.root))) return new Response('interdit', { status: 403 });
-    return net.fetch(pathToFileURL(p).toString());
+    // Les vidéos ont besoin des requêtes « Range » (lecture, avance, pause) : on les gère nous-mêmes
+    try {
+      const st = fs.statSync(p); const size = st.size; const ext = path.extname(p).toLowerCase();
+      const mime = { '.mp4': 'video/mp4', '.mov': 'video/quicktime', '.webm': 'video/webm', '.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' }[ext] || 'application/octet-stream';
+      const range = req.headers.get('range'); const m = range && /bytes=(\d*)-(\d*)/.exec(range);
+      if (m) {
+        let start = m[1] ? parseInt(m[1], 10) : 0; let end = m[2] ? parseInt(m[2], 10) : size - 1;
+        if (!m[1] && m[2]) { start = Math.max(0, size - parseInt(m[2], 10)); end = size - 1; }
+        end = Math.min(end, size - 1); if (start > end) return new Response('', { status: 416, headers: { 'Content-Range': 'bytes */' + size } });
+        const stream = fs.createReadStream(p, { start, end });
+        return new Response(require('stream').Readable.toWeb(stream), { status: 206, headers: { 'Content-Type': mime, 'Accept-Ranges': 'bytes', 'Content-Length': String(end - start + 1), 'Content-Range': 'bytes ' + start + '-' + end + '/' + size } });
+      }
+      return new Response(require('stream').Readable.toWeb(fs.createReadStream(p)), { status: 200, headers: { 'Content-Type': mime, 'Accept-Ranges': 'bytes', 'Content-Length': String(size) } });
+    } catch (e) { return new Response('introuvable', { status: 404 }); }
   });
+  // Les pages ChatGPT et Grok restent muettes : on n'entend que les aperçus de l'appli
+  app.on('web-contents-created', (_e, wc) => { if (wc.getType() === 'webview') { try { wc.setAudioMuted(true); } catch (_) {} wc.on('did-finish-load', () => { try { wc.setAudioMuted(true); wc.executeJavaScript("document.querySelectorAll('video,audio').forEach(v => { v.muted = true; v.pause && v.pause(); })").catch(() => {}); } catch (_) {} }); } });
   registerIpc();
   watchGrokDownloads();
   watchGptDownloads();
