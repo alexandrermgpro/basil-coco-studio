@@ -630,6 +630,23 @@
     if (ev.key === 'ArrowRight') $('[data-act="next"]') && $('[data-act="next"]').click();
   });
 
+  // ------------------------------------------------------------------ dictée vocale (Windows + H)
+  // Un micro apparaît dans chaque grand champ de texte : un clic, tu parles, Windows écrit.
+  let micField = null;
+  const mic = document.createElement('button'); mic.id = 'micBtn'; mic.type = 'button'; mic.title = 'Dicter (parle, Windows écrit)'; mic.textContent = '🎙️'; mic.hidden = true; document.body.appendChild(mic);
+  document.addEventListener('focusin', (ev) => {
+    const t = ev.target; if (!(t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && t.type === 'text'))) return;
+    micField = t; const r = t.getBoundingClientRect(); mic.style.left = (r.right - 40) + 'px'; mic.style.top = (r.top + 6) + 'px'; mic.hidden = false;
+  });
+  document.addEventListener('focusout', () => setTimeout(() => { if (document.activeElement !== micField) mic.hidden = true; }, 250));
+  $('#main').addEventListener('scroll', () => { mic.hidden = true; });
+  mic.addEventListener('mousedown', (ev) => ev.preventDefault()); // garde le curseur dans le champ
+  mic.addEventListener('click', async () => {
+    if (!micField) return; micField.focus();
+    try { await bc.dictate(); toast('🎙️ Parle : Windows écrit dans le champ. Re-clique 🎙️ (ou Windows + H) pour arrêter.'); }
+    catch (x) { toast('🎙️ Dictée : clique dans le champ puis appuie sur Windows + H'); }
+  });
+
   // ------------------------------------------------------------------ panneau ChatGPT / Grok
   const AI_URL = { chatgpt: 'https://chatgpt.com/', grok: 'https://grok.com/imagine' };
   function buildDock() {

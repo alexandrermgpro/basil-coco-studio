@@ -9,7 +9,7 @@ contextBridge.exposeInMainWorld('bc', {
   sbPrompt: call('sb:prompt'), ask: call('sb:ask'),
   genImages: call('img:generate'), keep: call('img:keep'), discard: call('img:discard'), importImage: call('img:import'),
   gptPause: call('gpt:pause'), gptResume: call('gpt:resume'), gptStop: call('gpt:stop'), gptCancel: call('gpt:cancel'),
-  aiLogin: call('ai:login'), gptLastText: call('gpt:lastText'), onAiLogin: on('ai:login-closed'),
+  dictate: call('dictate'), aiLogin: call('ai:login'), gptLastText: call('gpt:lastText'), onAiLogin: on('ai:login-closed'),
   grokTarget: call('grok:target'), importClip: call('clip:import'), removeClip: call('clip:remove'),
   pickMusic: call('montage:music'), runMontage: call('montage:run'), gptMontage: call('montage:chatgpt'),
   saveVo: call('vo:save'), importVo: call('vo:import'), studio: call('studio:get'), setStudio: call('studio:set'),

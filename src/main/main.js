@@ -269,6 +269,23 @@ function registerIpc() {
   handle('gpt:cancel', (id) => gpt && gpt.cancel(id));
 
   handle('ai:login', (ai) => loginWindow(ai));
+  // Dictée : ouvre la saisie vocale de Windows (Windows + H) dans le champ sélectionné. Gratuit, en français.
+  handle('dictate', () => new Promise((resolve, reject) => {
+    if (process.platform !== 'win32') return reject(new Error('Dictée disponible sous Windows'));
+    const ps1 = path.join(app.getPath('temp'), 'bc-dictee.ps1');
+    fs.writeFileSync(ps1, [
+      '$sig = @"',
+      '[DllImport("user32.dll")] public static extern void keybd_event(byte b, byte s, uint f, UIntPtr e);',
+      '"@',
+      '$k = Add-Type -MemberDefinition $sig -Name K -Namespace BC -PassThru',
+      '$k::keybd_event(0x5B, 0, 0, [UIntPtr]::Zero)',
+      '$k::keybd_event(0x48, 0, 0, [UIntPtr]::Zero)',
+      'Start-Sleep -Milliseconds 60',
+      '$k::keybd_event(0x48, 0, 2, [UIntPtr]::Zero)',
+      '$k::keybd_event(0x5B, 0, 2, [UIntPtr]::Zero)'
+    ].join('\r\n'));
+    require('child_process').execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ps1], { windowsHide: true }, (e) => e ? reject(e) : resolve(true));
+  }));
   // Secours : lit la dernière réponse de ChatGPT affichée dans le panneau
   handle('gpt:lastText', (wcId) => gptWc(wcId).executeJavaScript(`(() => {
     // 1) le dernier bloc de code (ChatGPT y met le JSON) ; 2) sinon le dernier message de ChatGPT ; 3) sinon la fin de la page
