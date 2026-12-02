@@ -440,6 +440,22 @@ function pollShared() {
 // Mises à jour : téléchargées en arrière-plan, puis installées EN SILENCE (aucune fenêtre d'installateur)
 // et l'appli redémarre toute seule.
 let lastUpdate = null;
+// Filet de sécurité : un petit script indépendant attend la fin de l'installateur, puis relance l'appli si elle n'est pas déjà revenue.
+function relaunchHelper() {
+  if (process.platform !== 'win32') return;
+  try {
+    const exe = process.execPath.replace(/'/g, "''");
+    const ps = [
+      "$exe='" + exe + "'",
+      "Start-Sleep -Seconds 6",
+      "for($i=0;$i -lt 60;$i++){ if(-not (Get-Process | Where-Object { $_.Name -like 'Basil-et-Coco*Setup*' })){ break }; Start-Sleep -Seconds 2 }",
+      "Start-Sleep -Seconds 4",
+      "if(-not (Get-Process -Name 'Basil et Coco Studio' -ErrorAction SilentlyContinue)){ Start-Process -FilePath $exe }"
+    ].join('\r\n');
+    const f = path.join(app.getPath('temp'), 'bc-relance.ps1'); fs.writeFileSync(f, '﻿' + ps);
+    require('child_process').spawn('powershell.exe', ['-NoProfile', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', f], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+  } catch (_) {}
+}
 function setupUpdater() {
   ipcMain.handle('update:state', () => lastUpdate);
   if (!app.isPackaged) { ipcMain.handle('update:install', () => null); ipcMain.handle('update:check', () => ({ dev: true })); return; }
@@ -467,8 +483,9 @@ function setupUpdater() {
           app.removeAllListeners('window-all-closed');
           for (const w of BrowserWindow.getAllWindows()) { try { w.removeAllListeners('close'); w.destroy(); } catch (_) {} }
         } catch (_) {}
+        relaunchHelper();
         try { autoUpdater.quitAndInstall(true, true); } catch (e) { tell({ state: 'error', error: e.message }); return; }
-        setTimeout(() => { try { app.exit(0); } catch (_) {} }, 15000);
+        setTimeout(() => { try { app.exit(0); } catch (_) {} }, 6000);
       }, 500);
       return true;
     });
