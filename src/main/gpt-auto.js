@@ -75,7 +75,7 @@ const stateJs = (SEL) => `(() => {
     // esquisse en cours (image floue qui se précise) : pas encore l'image finale
     const bl = String(getComputedStyle(i).filter || '').match(/blur[(]([0-9.]+)/); if (bl && Number(bl[1]) > 0.5) return false;
     if (Number(getComputedStyle(i).opacity) < 0.2) return false;
-    const key = src.split('?')[0]; if (seen.has(key)) return false; seen.add(key); return true;
+    const key = (() => { try { const u = new URL(src, location.href); const keep = []; u.searchParams.forEach((v, k) => { if (!/^(sig|signature|ts|se|sp|sv|sr|st|sks|skt|ske|skoid|sktid|skv|expires|token|rscd|rsct|rscc|rscl|rsce|x-amz-[a-z-]+)$/i.test(k)) keep.push(k + '=' + v); }); keep.sort(); return u.origin + u.pathname + (keep.length ? '?' + keep.join('&') : ''); } catch (_) { return src.split('?')[0]; } })(); if (seen.has(key)) return false; seen.add(key); return true;
   }).map(i => ({ src: i.currentSrc || i.src, done: i.complete && i.naturalWidth > 0 }));
   const body = (document.body ? document.body.innerText : '').slice(-3000);
   const limit = /(limite (d'utilisation|de g[ée]n[ée]ration|atteinte)|you('ve| have) (hit|reached) (the|your) limit|r[ée]essaie(z)? (plus tard|dans)|try again (later|in))/i.test(body);
@@ -97,6 +97,8 @@ const stateJs = (SEL) => `(() => {
 })()`;
 
 const STATE_JS = stateJs(SEL);
+/** Identité d'une image : adresse sans les paramètres qui changent (signature, date), mais en gardant l'identifiant du fichier. */
+function imgKey(src) { try { const u = new URL(String(src || '')); const keep = []; u.searchParams.forEach((v, k) => { if (!/^(sig|signature|ts|se|sp|sv|sr|st|sks|skt|ske|skoid|sktid|skv|expires|token|rscd|rsct|rscc|rscl|rsce|x-amz-[a-z-]+)$/i.test(k)) keep.push(k + '=' + v); }); keep.sort(); return u.origin + u.pathname + (keep.length ? '?' + keep.join('&') : ''); } catch (_) { return String(src || '').split('?')[0]; } }
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const rnd = (a, b) => a + Math.random() * (b - a);
 
@@ -308,9 +310,11 @@ class GptAutomation {
    */
   /** Images NOUVELLES seulement : jamais une image déjà visible avant l'envoi, ni une déjà téléchargée. */
   _fresh(s, before) {
-    const key = (src) => String(src || '').split('?')[0];
+    const key = imgKey;
     const old = new Set([...(before.images || []).map(i => key(i.src)), ...(this._seen || [])]);
-    return { ...s, images: s.images.filter(i => !old.has(key(i.src))) };
+    const nb = (before.images || []).length;
+    // une image placée APRÈS toutes celles d'avant l'envoi est forcément nouvelle, même si son adresse ressemble à une autre
+    return { ...s, images: s.images.filter((i, idx) => idx >= nb || !old.has(key(i.src))) };
   }
 
   async _waitResult(before, expectImages, expectText = false) {
@@ -346,7 +350,7 @@ class GptAutomation {
     }
   }
 
-  _markSeen(src) { (this._seen = this._seen || new Set()).add(String(src || '').split('?')[0]); }
+  _markSeen(src) { (this._seen = this._seen || new Set()).add(imgKey(src)); }
 
   async _download(src) {
     this._markSeen(src);

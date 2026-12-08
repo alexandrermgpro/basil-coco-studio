@@ -4,7 +4,7 @@ const { _electron: electron } = require('playwright');
 const http = require('http'); const fs = require('fs'); const path = require('path'); const os = require('os');
 (async () => {
   const fake = path.join(__dirname, '..', 'fake');
-  const srv = http.createServer((q, r) => { const u0 = q.url.split('?')[0]; const f = path.join(fake, u0 === '/' ? 'chat.html' : /^\/img-\d+\.png$/.test(u0) ? 'img.png' : u0); if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': f.endsWith('.png') ? 'image/png' : 'text/html; charset=utf-8' }); fs.createReadStream(f).pipe(r); }).listen(0);
+  const srv = http.createServer((q, r) => { const u0 = q.url.split('?')[0]; const f = path.join(fake, u0 === '/' ? 'chat.html' : /^\/img-\d+\.png$/.test(u0) ? 'img.png' : u0); if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': f.endsWith('.png') ? 'image/png' : 'text/html; charset=utf-8' }); const m = u0.match(/^\/img-(\d+)\.png$/); if (m) return r.end(Buffer.concat([fs.readFileSync(f), Buffer.from('distinct-' + m[1])])); fs.createReadStream(f).pipe(r); }).listen(0);
   const port = srv.address().port;
   const ud = fs.mkdtempSync(path.join(os.tmpdir(), 'bc-ud-')); const root = path.join(ud, 'partage');
   fs.writeFileSync(path.join(ud, 'reglages.json'), JSON.stringify({ root, pauseMin: 1, pauseMax: 2 }));

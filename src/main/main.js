@@ -198,6 +198,16 @@ function driverFor(wc, referer) {
 }
 function gptWc(id) { const { webContents } = require('electron'); const wc = webContents.fromId(id); if (!wc) throw new Error('Ouvre le panneau ChatGPT de l\'appli (à droite).'); return wc; }
 
+// Une même image ne doit jamais aller dans deux scènes : on compare le contenu avec les images des autres scènes
+function dupScene(ep, i, buffer) {
+  const crypto = require('crypto'); const h = (b) => crypto.createHash('sha1').update(b).digest('hex'); const me = h(buffer);
+  for (let j = 0; j < (ep.clips || []).length; j++) {
+    if (j === i) continue;
+    const files = [store.kept(ep, j)].concat((store.candidates(ep, j) || []).filter(f => !/ancienne/.test(f)).slice(-1)).filter(Boolean);
+    for (const f of files) { try { if (h(fs.readFileSync(f)) === me) return j; } catch (_) {} }
+  }
+  return -1;
+}
 function startGpt(wcId, queue, { startNewChat = true } = {}) {
   if (gpt && gpt.state.running && !gpt.state.stopped && gpt.enqueue(queue)) return { queued: true, commands: queue.length };
   const wc = gptWc(wcId);
@@ -208,6 +218,7 @@ function startGpt(wcId, queue, { startNewChat = true } = {}) {
     onProgress: (st) => send('gpt:progress', st),
     saveImage: async (slot, img) => {
       const ep = store.find(slot.epId); if (!ep) return;
+      if (slot.i < 90) { const d = dupScene(ep, slot.i, img.buffer); if (d >= 0) throw new Error('cette image est celle de la scène ' + (d + 1) + ' : ignorée'); }
       const ext = img.mime.includes('png') ? '.png' : img.mime.includes('webp') ? '.webp' : '.jpg';
       const f = store.addCandidate(ep, slot.i, img.buffer, ext);
       // première image de l'épisode : on retient sa discussion ChatGPT, les suivantes y iront aussi
@@ -309,6 +320,40 @@ function registerIpc() {
   // Images
   handle('img:generate', (wcId, epId, indexes, again, fix) => { const ep = store.find(epId); if (!ep) throw new Error('Épisode introuvable'); return startGpt(wcId, imageQueue(ep, indexes, { again, fix: String(fix || '').slice(0, 400) }), { startNewChat: !(gpt && gpt.state.running) }); });
   handle('cover:generate', (wcId, epId, again, fix) => { const ep = store.find(epId); if (!ep) throw new Error('Épisode introuvable'); return startGpt(wcId, coverQueue(ep, { again, fix: String(fix || '').slice(0, 400) }), { startNewChat: true }); });
+  // Récupère TOUTES les images générées visibles dans la discussion ChatGPT et les range, dans l'ordre, dans les scènes qui n'ont pas d'image
+  handle('img:recover', async (wcId, epId) => {
+    const wc = gptWc(wcId); const ep = store.find(epId); if (!ep) throw new Error('Épisode introuvable');
+    const list = await wc.executeJavaScript(`(() => {
+      const root = document.querySelector('main') || document.body; const seen = new Set();
+      return [...root.querySelectorAll('img')].filter(i => {
+        const w = Math.max(i.naturalWidth || 0, i.getBoundingClientRect().width || 0);
+        if (w < 200 || !i.complete || !i.naturalWidth) return false;
+        if (i.closest('form, nav, header, [data-message-author-role="user"], [data-message-role="user"]')) return false;
+        const bl = String(getComputedStyle(i).filter || '').match(/blur[(]([0-9.]+)/); if (bl && Number(bl[1]) > 0.5) return false;
+        const src = i.currentSrc || i.src || ''; if (!src || /avatar|icon|logo|profil/i.test((i.alt || '') + src)) return false;
+        if (/^(blob:|data:)/.test(src) && !/g[ée]n[ée]r/i.test(i.alt || '')) return false;
+        let k = src; try { const u = new URL(src, location.href); const keep = []; u.searchParams.forEach((v, kk) => { if (!/^(sig|signature|ts|se|sp|sv|sr|st|sks|skt|ske|skoid|sktid|skv|expires|token|rscd|rsct|rscc|rscl|rsce|x-amz-[a-z-]+)$/i.test(kk)) keep.push(kk + '=' + v); }); keep.sort(); k = u.origin + u.pathname + (keep.length ? '?' + keep.join('&') : ''); } catch (_) {}
+        if (seen.has(k)) return false; seen.add(k); return true;
+      }).map(i => i.currentSrc || i.src);
+    })()`);
+    const N = (ep.clips || []).length; const L = list || [];
+    if (!L.length) throw new Error('Aucune image terminée dans la page ChatGPT');
+    const drv = driverFor(wc, PROVIDERS.chatgpt.referer); let n = 0;
+    for (let i = 0; i < N; i++) {
+      const cur = store.find(epId) || ep;
+      if (store.kept(cur, i) || (store.candidates(cur, i) || []).length) continue;
+      const src = L.length >= N ? L[L.length - N + i] : L[i]; if (!src) continue;
+      try {
+        let img = null; if (/^https?:/i.test(src)) img = await drv.fetchImage(src).catch(() => null);
+        if (!img) { const data = await wc.executeJavaScript(`(async () => { const r = await fetch(${JSON.stringify(src)}, { credentials: 'include' }); const b = await r.blob(); return await new Promise(res => { const f = new FileReader(); f.onload = () => res({ type: b.type, url: f.result }); f.readAsDataURL(b); }); })()`); const m = String(data && data.url || '').match(/^data:([^;]+);base64,(.+)$/); if (m) img = { mime: m[1], buffer: Buffer.from(m[2], 'base64') }; }
+        if (!img || img.buffer.length < 5000) continue;
+        if (dupScene(cur, i, img.buffer) >= 0) continue;
+        const ext = img.mime.includes('png') ? '.png' : img.mime.includes('webp') ? '.webp' : '.jpg';
+        const f = store.addCandidate(cur, i, img.buffer, ext); send('images:new', { epId, i, file: f }); n++;
+      } catch (_) {}
+    }
+    return { found: L.length, saved: n };
+  });
   // Secours : prend la dernière image affichée dans ChatGPT et la met en prévisualisation de la scène
   handle('img:grab', async (wcId, epId, i) => {
     const wc = gptWc(wcId); const ep = store.find(epId); if (!ep) throw new Error('Épisode introuvable');

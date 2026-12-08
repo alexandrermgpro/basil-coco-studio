@@ -343,7 +343,7 @@
     const busyIdx = i => S.gpt && S.gpt.running && (S.gpt.queue || []).some(q => q.state !== 'faite' && q.state !== 'annulée' && q.id.indexOf('img-' + e.id + '-' + i + '-') === 0);
     const libOk = S.lib.personnages.length > 0;
     let h = '<div class="head"><div><div class="kicker">' + esc(tag(e)) + ' · Images</div><h1>Les images <span class="k">ChatGPT</span></h1><p>Une image par scène, avec les références jointes. <b>✓ Garder</b> si elle est bonne. <b>↻ Régénérer</b> supprime l\'image et en redemande une : écris avant ce qu\'il faut changer, ChatGPT l\'ajoute au prompt.</p></div>' +
-      '<div class="row">' + (missing.length ? '<button class="btn gold big" data-act="genAll">🖼️ Générer ' + (missing.length === clips.length ? 'les ' + clips.length + ' images' : 'les ' + missing.length + ' manquantes') + '</button>' : '') + '</div></div>';
+      '<div class="row">' + (missing.length && !(S.gpt && S.gpt.running) ? '<button class="btn" data-act="recoverImgs" title="Les images sont dans ChatGPT mais pas ici ? Récupère-les toutes d\'un coup">📥 Récupérer depuis ChatGPT</button>' : '') + (missing.length ? '<button class="btn gold big" data-act="genAll">🖼️ Générer ' + (missing.length === clips.length ? 'les ' + clips.length + ' images' : 'les ' + missing.length + ' manquantes') + '</button>' : '') + '</div></div>';
     if (!libOk) h += '<div class="note" style="margin-bottom:16px">🧸 <span>Ajoute les images de référence de Basil, Coco et du décor dans <b>Bibliothèque</b> : elles sont jointes à chaque demande pour que les personnages restent identiques.</span></div>';
     h += imgStatus();
     h += '<div class="stations big">' + clips.map((c, i) => {
@@ -443,6 +443,12 @@
       '<input type="text" class="imgfix" id="coverFix" placeholder="Que changer ? (facultatif)" value="' + esc(S.coverFix || '') + '">' +
       '<div class="row" style="justify-content:center"><button class="btn sm" data-act="coverRegen"' + (covRun ? ' disabled' : '') + '>↻ ' + (cShow ? 'Régénérer' : 'Générer') + '</button>' + (cShow ? '<button class="btn sm ghost" data-showfile="' + esc(cShow) + '">📂 Ouvrir</button>' : '') + '</div></div></div></div>';
     return h;
+  }
+  // Images présentes dans ChatGPT mais pas dans l'appli : on les récupère toutes, dans l'ordre
+  async function recoverImgs(manual) {
+    const e = ep(); const id = wvId('chatgpt'); if (!e || !id) return 0;
+    try { const r = await bc.recoverImages(id, e.id); await loadMedia(); if (S.view === 'images') soft(); if (manual) toast(r.saved ? '📥 ' + r.saved + ' image(s) récupérée(s) depuis ChatGPT' : 'Rien de plus à récupérer (' + r.found + ' image(s) vue(s) dans ChatGPT)'); return r.saved || 0; }
+    catch (x) { if (manual) toast('⚠️ ' + x.message); return 0; }
   }
   async function genPublication(force) {
     const e = ep(); if (!e) return; if (S.busy.pub) return;
@@ -642,6 +648,7 @@
         case 'music': { const f = await bc.pickMusic(); if (f) { S.music = f; soft(); } return; }
         case 'noMusic': S.music = null; return soft();
         case 'mtgKeep': { await bc.keepMontage(e.id, S.media.montageCand); await loadMedia(); toast('Montage validé ✓ rangé dans le Drive'); return soft(); }
+        case 'recoverImgs': return recoverImgs(true);
         case 'pubMake': return genPublication(true);
         case 'coverRegen': { const cv = (S.media && S.media.cover) || { candidates: [] }; const fix = ($('#coverFix') ? $('#coverFix').value : '').trim(); S.coverFix = ''; for (const f of (cv.candidates || []).concat(cv.kept ? [cv.kept] : [])) { try { await bc.discard(f); } catch (_) {} } await loadMedia(); soft(); return genCover(true, fix); }
         case 'mtgRedo': {
@@ -758,6 +765,7 @@
       for (let pass = 0; pass < 3 && !A.cancel; pass++) {
         await loadMedia(); const miss = idx().filter(i => !M(i).kept && !M(i).candidates.length);
         if (!miss.length) break;
+        if (pass) { autoSet('images', 'Je récupère les images déjà dans ChatGPT…'); await recoverImgs(false); await loadMedia(); if (!idx().filter(i => !M(i).kept && !M(i).candidates.length).length) break; }
         autoSet('images', pass ? 'Images manquantes : nouvel essai…' : 'ChatGPT crée les images…');
         await genImgs(miss, false); await waitIdle(() => S.gpt && S.gpt.running); await loadMedia();
       }
@@ -1014,7 +1022,7 @@
     S.gpt = st; if (S.auto && S.auto.running) renderAuto(); const orb = $('#aiOrb'); if (orb) orb.outerHTML = aiOrbHtml();
     if (S.view === 'images') live();
   });
-  bc.onGptDone((r) => { if (r && r.failed && r.failed.length) toast('⚠️ ' + r.failed.length + ' demande(s) sans résultat : ' + r.failed[0].error); refreshMedia(); });
+  bc.onGptDone((r) => { if (r && r.failed && r.failed.length) toast('⚠️ ' + r.failed.length + ' demande(s) sans résultat : ' + r.failed[0].error); refreshMedia(); if (S.view === 'images' && !(S.auto && S.auto.running)) setTimeout(async () => { await loadMedia(); const e = ep(); const M = i => (S.media && S.media.clips[i]) || { candidates: [] }; if (e && (e.clips || []).some((_, i) => !M(i).kept && !M(i).candidates.length) && !(S.gpt && S.gpt.running)) recoverImgs(false); }, 2500); });
   bc.onImage(() => refreshMedia());
   if (bc.onVideoProgress) bc.onVideoProgress((st) => { const was = S.vid && S.vid.running; S.vid = st; if (S.auto && S.auto.running) renderAuto(); if (S.view === 'videos' && (st.running || was)) live(); });
   if (bc.onVideoNew) bc.onVideoNew(() => refreshMedia());
