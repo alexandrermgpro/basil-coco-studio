@@ -429,7 +429,7 @@
   function pubBlock(e) {
     const pub = e.pub || {}; const cv = (S.media && S.media.cover) || { candidates: [] };
     const cShow = cv.kept || (cv.candidates || []).slice(-1)[0];
-    const running = S.busy.pub; const cvWait = !!(S.busy.pub && !cShow); const covRun = cvWait || S.gpt && S.gpt.running && (S.gpt.queue || []).some(q => q.state !== 'faite' && q.state !== 'annulée' && String(q.id).indexOf('img-' + e.id + '-99-') === 0);
+    const running = S.busy.pub; const cvWait = !!(S.busy.pub && !cShow); const covQ = !!(S.gpt && S.gpt.running && (S.gpt.queue || []).some(q => q.state !== 'faite' && q.state !== 'annulée' && String(q.id).indexOf('img-' + e.id + '-99-') === 0)); const covRun = !cShow && (cvWait || covQ);
     const field = (id, label, val, rows) => '<div class="col" style="gap:6px"><div class="row" style="justify-content:space-between"><b class="small">' + label + '</b><button class="btn sm ghost" data-cppub="' + id + '">Copier</button></div><textarea class="pubf" id="' + id + '" rows="' + rows + '">' + esc(val || '') + '</textarea></div>';
     let h = '<div class="glass pad col" style="margin-top:18px"><div class="row" style="justify-content:space-between"><div><h3>📣 Publication</h3><p class="small muted">Titre, description avec hashtags et couverture, prêts à copier-coller sur TikTok, Instagram et Facebook. Tout reste modifiable.</p></div>' +
       '<button class="btn gold" data-act="pubMake"' + (running ? ' disabled' : '') + '>' + (running ? '<span class="spin"></span> ChatGPT écrit…' : pub.title ? '↻ Réécrire titre + description' : '✨ Créer titre, description et couverture') + '</button></div>';
