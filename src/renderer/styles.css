@@ -381,3 +381,18 @@ input[type=range]{accent-color:var(--gold);width:100%}
 .pubgrid{display:grid;grid-template-columns:minmax(0,1fr) 240px;gap:22px;align-items:start}
 @media(max-width:900px){.pubgrid{grid-template-columns:1fr}}
 .pubf{width:100%;background:rgba(0,0,0,.3);border:1px solid var(--edge2);border-radius:12px;color:inherit;font:inherit;padding:10px 12px;resize:vertical}
+
+/* ===== Mode léger : presque aucune animation, pour que l'appli tourne partout (et à côté d'autres applis) =====
+   Seuls les ronds qui tournent restent animés. */
+.aurora,.particles{display:none!important}
+*{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+.glass{background:rgba(24,31,26,.94)}
+.autobar .ab-in,.updbar,.toast{background:rgba(18,24,19,.97)}
+[class*="grid"],.stations,.tiles,.ideas,.script,.reel,.kinds,.flow,.libgrid,.autobar{perspective:none!important}
+.tilt,.station,.tile,.epcard,.idea,.scene3d,.libitem,.card3d,.cand{transform-style:flat!important}
+.view,.editor,.station,.cand,.tile,.tile.done,.epcard,.libitem,.scene3d,.idea,.modal,.modal .box,.lightbox,.lightbox img,.lightbox video,.autobar .ab-in,.qsteps .q.cur,.ab-s.run,.live .dot,.updbar.ready{animation:none!important}
+.frame.loading::before,.tile.run::before,.tile.run .bars i,.stations.big .station .frame.loading{animation:none!important}
+.tilt:hover,.tab:hover .ic,.nav .brand:hover img,.epcard:hover,.station:hover,.tile:hover,.idea:hover,.libitem:hover{transform:none!important}
+.tab .ic,.tilt,.station,.tile,.epcard,.idea,.card3d{transition:none!important}
+.frame.loading{background:rgba(243,192,79,.06)}
+.tile.run{background:rgba(243,192,79,.06)}
