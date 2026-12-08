@@ -23,6 +23,7 @@ let settings = {};
 function loadSettings() {
   try { settings = JSON.parse(fs.readFileSync(settingsFile(), 'utf8')); } catch (_) { settings = {}; }
   if (!settings.root) settings.root = path.join(app.getPath('documents'), 'Basil et Coco Studio');
+  if (settings.compat === undefined) settings.compat = true; // mode compatibilité activé par défaut
   if (!settings.pauseMin) settings.pauseMin = 8;
   if (!settings.pauseMax) settings.pauseMax = 20;
 }
@@ -32,7 +33,7 @@ const send = (ch, payload) => { if (win && !win.isDestroyed()) win.webContents.s
 // Tests automatiques : dossier de réglages à part
 if (process.env.BC_USERDATA) app.setPath('userData', process.env.BC_USERDATA);
 // Mode compatibilité (écrans noirs ou blancs sur certains PC) : coupe l'accélération graphique, avant le démarrage
-try { if (JSON.parse(fs.readFileSync(settingsFile(), 'utf8')).compat) { app.disableHardwareAcceleration(); app.commandLine.appendSwitch('disable-gpu'); app.commandLine.appendSwitch('disable-gpu-compositing'); } } catch (_) {}
+try { let cp = true; try { cp = JSON.parse(fs.readFileSync(settingsFile(), 'utf8')).compat !== false; } catch (_) {} if (cp) { app.disableHardwareAcceleration(); app.commandLine.appendSwitch('disable-gpu'); app.commandLine.appendSwitch('disable-gpu-compositing'); } } catch (_) {}
 // Une seule instance de l'appli
 if (!app.requestSingleInstanceLock()) app.quit();
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
