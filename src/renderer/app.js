@@ -593,7 +593,7 @@
         case 'genVids': { const miss = (e.clips || []).map((_, i) => i).filter(i => S.media && S.media.clips[i] && S.media.clips[i].kept && !S.media.clips[i].clip && !(S.media.clips[i].clipCands || []).length); return genVids(miss, ''); }
         case 'stopVids': return bc.stopVideos();
         case 'toggleDockGrok': if (S.dockOpen && S.ai === 'grok') S.dockOpen = false; else { S.dockOpen = true; S.ai = 'grok'; } dockSync(); return soft();
-        case 'validateVids': await keepAllClips(); patch({ vidValidated: true }, true); S.view = 'montage'; await loadMedia(); toast('Vidéos validées ✓ · place au montage'); return render();
+        case 'validateVids': await keepAllClips(); patch({ vidValidated: true }, true); S.view = 'montage'; await loadMedia(); if (S.autoMode && wvId('chatgpt')) { toast('Vidéos validées ✓ · montage automatique'); return autoMontage(); } toast('Vidéos validées ✓ · place au montage'); return render();
         case 'validateImgs': await keepAllPending(); patch({ imgValidated: true }, true); S.view = 'videos'; await loadMedia(); toast('Images validées ✓ · place aux vidéos'); return render();
         case 'refine': {
           const r = ($('#refineTxt') || {}).value || ''; if (!r.trim()) return toast('Écris ce que tu veux changer');
@@ -733,7 +733,7 @@
 
   // ------------------------------------------------------------------ MODE AUTO : storyboard validé → images → vidéos → montage
   function autoSwitch() {
-    return '<button class="autosw' + (S.autoMode ? ' on' : '') + '" data-act="toggleAuto" title="Images, vidéos et montage s\'enchaînent tout seuls"><span class="knob"></span><span><b>🚀 Mode auto</b><small>' + (S.autoMode ? 'activé : images → vidéos → montage' : 'désactivé : tu valides chaque étape') + '</small></span></button>';
+    return '<button class="autosw' + (S.autoMode ? ' on' : '') + '" data-act="toggleAuto" title="Images, vidéos et montage s\'enchaînent tout seuls"><span class="knob"></span><span><b>🚀 Mode auto</b><small>' + (S.autoMode ? 'activé : images → vidéos, tu vérifies, puis montage auto' : 'désactivé : tu valides chaque étape') + '</small></span></button>';
   }
   const sleepMs = (ms) => new Promise(r => setTimeout(r, ms));
   async function waitIdle(isRunning, label) {
@@ -774,20 +774,30 @@
       }
       if (A.cancel) throw new Error('arrêté');
       await loadMedia(); if (idx().some(i => !M(i).clip && !(M(i).clipCands || []).length)) throw new Error('Il manque des vidéos après 3 essais : regarde la page Grok');
-      await keepAllClips(); A.done.videos = true; renderNav();
-      // 3 · MONTAGE sur le PC (voix par défaut)
-      autoSet('montage', 'Montage en cours…'); S.view = 'montage'; S.busy.mtg = true; S.montageStep = 'Démarrage…'; await loadMedia(); render(); genPublication(false);
+      // Les vidéos restent « à valider » : c'est toi qui les vérifies. Dès que tu valides, le montage part tout seul.
+      A.running = false; A.stage = 'verif'; A.text = 'Vidéos prêtes : vérifie-les (Régénérer si besoin), puis clique « Valider » : le montage et la publication se lancent tout seuls.';
+      S.view = 'videos'; await loadMedia(); render(); renderAuto(); toast('🎬 Vidéos prêtes : à toi de vérifier');
+    } catch (x) {
+      A.running = false; A.stage = A.cancel ? 'arrêté' : 'erreur'; A.text = A.cancel ? 'Arrêté. Ce qui est déjà fait est gardé.' : String(x.message || x); renderAuto();
+    }
+  }
+  // Après validation des vidéos (mode auto) : voix, montage sur le PC, puis titre + description + couverture
+  async function autoMontage() {
+    const e = ep(); if (!e) return;
+    if (S.auto && S.auto.running) return;
+    S.auto = { epId: e.id, running: true, cancel: false, stage: 'montage', text: 'Montage en cours…', done: { images: true, videos: true } };
+    const A = S.auto; renderAuto();
+    try {
+      S.view = 'montage'; S.busy.mtg = true; S.montageStep = 'Démarrage…'; await loadMedia(); render(); genPublication(false);
       try {
         if (ep().voiceOver) { autoSet('montage', 'Création des voix…'); await autoVoices(); }
         autoSet('montage', 'Assemblage de la vidéo…');
-        const mr = await bc.runMontage(e.id, { music: S.music }); await loadMedia(); if (S.media && S.media.montageCand) await bc.keepMontage(e.id, S.media.montageCand);
+        await bc.runMontage(e.id, { music: S.music }); await loadMedia(); if (S.media && S.media.montageCand) await bc.keepMontage(e.id, S.media.montageCand);
       } finally { S.busy.mtg = false; }
       autoSet('montage', 'Titre, description et couverture…'); await waitIdle(() => S.busy.pub || (S.gpt && S.gpt.running)); await loadMedia();
       A.done.montage = true; A.running = false; A.stage = 'fini'; A.text = 'Ta vidéo est prête ✓';
       await loadMedia(); render(); renderAuto(); toast('🎉 Vidéo prête !');
-    } catch (x) {
-      A.running = false; A.stage = A.cancel ? 'arrêté' : 'erreur'; A.text = A.cancel ? 'Arrêté. Ce qui est déjà fait est gardé.' : String(x.message || x); renderAuto();
-    }
+    } catch (x) { A.running = false; A.stage = A.cancel ? 'arrêté' : 'erreur'; A.text = A.cancel ? 'Arrêté. Ce qui est déjà fait est gardé.' : String(x.message || x); renderAuto(); }
   }
   async function stopAuto() {
     if (!S.auto) return; S.auto.cancel = true; S.auto.text = 'Arrêt…'; renderAuto();
@@ -798,7 +808,7 @@
     if (!A) { if (box) box.remove(); return; }
     if (!box) { box = document.createElement('div'); box.id = 'autoBar'; document.body.appendChild(box); }
     const steps = [['images', '🖼️', 'Images'], ['videos', '🎬', 'Vidéos'], ['montage', '🎞️', 'Montage']];
-    const st = (k) => A.done[k] ? 'done' : A.stage === k && A.running ? 'run' : '';
+    const st = (k) => A.done[k] ? 'done' : (A.stage === k && A.running) || (A.stage === 'verif' && k === 'videos') ? 'run' : '';
     let sub = esc(A.text || '');
     if (A.running && A.stage === 'images' && S.gpt && S.gpt.running) sub = esc((S.gpt.step || A.text) + '');
     if (A.running && A.stage === 'videos' && S.vid && S.vid.running) sub = esc((S.vid.step || A.text) + '');
