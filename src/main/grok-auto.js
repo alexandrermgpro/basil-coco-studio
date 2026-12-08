@@ -28,9 +28,37 @@ class GrokAutomation {
   _chk() { if (this.state.stopped) throw new Error('arrêté'); }
 
   async _open() {
-    await this.driver.navigate('https://grok.com/imagine');
-    for (let k = 0; k < 40; k++) { this._chk(); if (await this._ev(`return !!ed() && !!btn('Valider')`).catch(() => false)) return; await sleep(500); }
-    throw new Error('Grok Imagine ne s\'est pas ouvert : connecte-toi à Grok (panneau de droite)');
+    // Page grise ou blanche (Grok qui ne s'affiche pas) : on recharge jusqu'à 3 fois avant d'abandonner
+    for (let tryN = 0; tryN < 3; tryN++) {
+      this._chk();
+      await this.driver.navigate('https://grok.com/imagine');
+      for (let k = 0; k < 44; k++) {
+        this._chk();
+        if (await this._ev(`return !!ed() && !!btn('Valider')`).catch(() => false)) { await this._clearOverlays(); return; }
+        if (k === 20) await this._clearOverlays();
+        await sleep(500);
+      }
+      this._emit({ step: 'Grok ne s\'affiche pas : nouvel essai ' + (tryN + 2) + '/3…' });
+      await sleep(1500);
+    }
+    const diag = await this._ev(`return (document.body ? document.body.innerText : '').replace(/\\s+/g, ' ').slice(0, 160)`).catch(() => '');
+    throw new Error('Grok ne s\'affiche pas' + (diag ? ' (page : « ' + diag + ' »)' : '') + '. Vérifie que tu es connecté dans le panneau Grok.');
+  }
+  // Fenêtres surgissantes qui grisent la page (bannière, nouveautés, cookies) : on les ferme sans rien accepter de payant
+  async _clearOverlays() {
+    for (let k = 0; k < 3; k++) {
+      const r = await this._ev(`
+        const dlg = document.querySelector('[role=dialog], [role=alertdialog]');
+        if (!dlg) return '';
+        const txt = (dlg.innerText || '').replace(/\\s+/g, ' ').slice(0, 140);
+        if (/limite|limit|upgrade|abonn|subscribe|quota/i.test(txt)) return 'LIMIT:' + txt;
+        const close = [...dlg.querySelectorAll('button')].find(b => /fermer|close|plus tard|later|ignorer|skip|non merci|no thanks|refuser|reject|décliner|decline/i.test((b.getAttribute('aria-label') || '') + ' ' + (b.innerText || '')));
+        if (close) click(close); else document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        return 'closed:' + txt;`).catch(() => '');
+      if (!r) return;
+      if (String(r).startsWith('LIMIT:')) throw new Error('Grok affiche une limite : « ' + String(r).slice(6) + ' »');
+      await sleep(700);
+    }
   }
   async _settings() {
     const r = await this._ev(`

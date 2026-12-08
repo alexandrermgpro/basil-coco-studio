@@ -395,6 +395,8 @@ function registerIpc() {
     });
     if (grokAuto && grokAuto.state.running && !grokAuto.state.stopped && grokAuto.enqueue(items)) return { queued: true };
     const wc = gptWc(wcId); try { wc.setBackgroundThrottling(false); } catch (_) {}
+    // le panneau Grok a planté (page grise) : on le recharge pour que la série continue
+    if (!wc._bcCrash) { wc._bcCrash = true; wc.on('render-process-gone', () => { try { wc.reload(); } catch (_) {} }); wc.on('unresponsive', () => { try { wc.reload(); } catch (_) {} }); }
     const drv = driverFor(wc, 'https://grok.com/');
     drv.fetchVideo = async (src) => {
       const r = await wc.session.fetch(src, { headers: { Referer: 'https://grok.com/' } });
