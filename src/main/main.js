@@ -284,9 +284,10 @@ function coverQueue(ep, { again = false, fix = '' } = {}) {
 function handle(ch, fn) { ipcMain.handle(ch, async (_e, ...a) => { try { return { ok: true, data: await fn(...a) }; } catch (e) { return { ok: false, error: e.message || String(e) }; } }); }
 
 function registerIpc() {
-  handle('app:info', () => ({ version: app.getVersion(), root: settings.root, settings, chatUrl: process.env.BC_CHAT_URL || settings.chatUrl || 'https://chatgpt.com/', grokUrl: process.env.BC_GROK_URL || 'https://grok.com/imagine' }));
+  handle('app:info', () => ({ version: app.getVersion(), root: settings.root, rootOk: (() => { try { return fs.existsSync(settings.root); } catch (_) { return false; } })(), settings, chatUrl: process.env.BC_CHAT_URL || settings.chatUrl || 'https://chatgpt.com/', grokUrl: process.env.BC_GROK_URL || 'https://grok.com/imagine' }));
   handle('settings:set', (patch) => { Object.assign(settings, patch || {}); saveSettings(); if (patch && patch.root) store.setRoot(settings.root); return settings; });
   handle('app:compat', (on) => { settings.compat = !!on; saveSettings(); setTimeout(() => { app.relaunch(); app.exit(0); }, 400); return true; });
+  handle('root:retry', () => { store.setRoot(settings.root); try { return fs.existsSync(settings.root); } catch (_) { return false; } });
   handle('settings:pickRoot', async () => {
     const r = await dialog.showOpenDialog(win, { title: 'Dossier partagé de Basil et Coco Studio', properties: ['openDirectory', 'createDirectory'], defaultPath: settings.root });
     if (r.canceled || !r.filePaths[0]) return null;

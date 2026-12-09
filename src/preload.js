@@ -9,7 +9,7 @@ contextBridge.exposeInMainWorld('bc', {
   sbPrompt: call('sb:prompt'), ask: call('sb:ask'),
   genImages: call('img:generate'), genCover: call('cover:generate'), genVideos: call('video:generate'), stopVideos: call('video:stop'), keepVideo: call('video:keep'), recoverImages: call('img:recover'), grabImage: call('img:grab'), keep: call('img:keep'), discard: call('img:discard'), importImage: call('img:import'),
   gptPause: call('gpt:pause'), gptResume: call('gpt:resume'), gptStop: call('gpt:stop'), gptCancel: call('gpt:cancel'),
-  dictate: call('dictate'), aiLogin: call('ai:login'), setCompat: call('app:compat'), gptLastText: call('gpt:lastText'), gptUrl: call('gpt:url'), onAiLogin: on('ai:login-closed'),
+  dictate: call('dictate'), aiLogin: call('ai:login'), setCompat: call('app:compat'), retryRoot: call('root:retry'), gptLastText: call('gpt:lastText'), gptUrl: call('gpt:url'), onAiLogin: on('ai:login-closed'),
   grokTarget: call('grok:target'), importClip: call('clip:import'), removeClip: call('clip:remove'),
   pickMusic: call('montage:music'), keepMontage: call('montage:keep'), discardMontage: call('montage:discard'), runMontage: call('montage:run'), gptMontage: call('montage:chatgpt'),
   saveVo: call('vo:save'), importVo: call('vo:import'), studio: call('studio:get'), setStudio: call('studio:set'),

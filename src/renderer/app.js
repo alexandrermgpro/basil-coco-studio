@@ -137,7 +137,8 @@
         (img ? '' : '<div style="position:absolute;inset:0;display:grid;place-items:center;font-size:64px;opacity:.6">' + ((P.KINDS[e.kind] || {}).icon || '🍰') + '</div>') +
         '<div class="ct lift"><div class="row" style="gap:6px"><span class="pill">' + esc(tag(e)) + '</span><span class="pill drama">' + esc(((P.DRAMAS[e.drama] || {}).icon || '') + ' ' + ((P.DRAMAS[e.drama] || {}).label || '')) + '</span></div><b>' + esc(e.title || 'Sans titre') + '</b><span class="tiny muted">' + ((e.clips || []).length ? (e.clips.length + ' clips · ' + (e.clips.length * P.CLIP_SEC) + ' s') : 'Storyboard à écrire') + '</span></div></div>';
     }).join('');
-    return '<div class="head"><div><div class="kicker">Studio</div><h1>Nos <span class="k">épisodes</span></h1><p>Recettes avec drama, astuces de cuisine et histoires : tout part du storyboard. Ce qui est créé ici apparaît aussi chez ton pote.</p></div></div>' +
+    const warn = S.info.rootOk === false ? '<div class="glass pad row" style="border-color:var(--coco);justify-content:space-between;gap:14px"><div><b>⚠️ Dossier partagé introuvable</b><p class="small muted">' + esc(S.info.root || '') + ' — Google Drive pour ordinateur est-il lancé ? Attends qu\'il soit connecté, puis réessaie (ou change le dossier dans Réglages).</p></div><button class="btn gold" data-act="retryRoot">↻ Réessayer</button></div>' : '';
+    return warn + '<div class="head"><div><div class="kicker">Studio</div><h1>Nos <span class="k">épisodes</span></h1><p>Recettes avec drama, astuces de cuisine et histoires : tout part du storyboard. Ce qui est créé ici apparaît aussi chez ton pote.</p></div></div>' +
       '<div class="epgrid"><div class="epcard new tilt" data-act="newEp"><div><div class="plus">+</div><b style="font-family:var(--f-display);font-size:1.3rem">Nouvel épisode</b><p class="small muted" style="margin-top:4px">Recette · Astuce · Histoire</p></div></div>' + cards + '</div>';
   }
   function newEpModal() {
@@ -673,6 +674,7 @@
           S.busy.mtg = false; await loadMedia(); return soft();
         }
         case 'compat': { await bc.setCompat(!(S.info.settings || {}).compat); return; }
+        case 'retryRoot': { const ok = await bc.retryRoot(); S.info = await bc.info(); await loadEps(); toast(ok ? 'Dossier retrouvé ✓' : 'Toujours introuvable : Drive est-il démarré ?'); return soft(); }
         case 'pickRoot': { const r = await bc.pickRoot(); if (r) { S.info = await bc.info(); await loadEps(); toast('Dossier changé ✓'); soft(); } return; }
         case 'openRoot': return bc.open(S.info.root);
         case 'installUpdate': toast('Mise à jour en cours, l\'appli va se relancer…'); return bc.installUpdate();

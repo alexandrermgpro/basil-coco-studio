@@ -19,8 +19,11 @@ class Store {
   constructor(root) { this.setRoot(root); }
   setRoot(root) {
     this.root = root;
-    fs.mkdirSync(root, { recursive: true });
-    for (const d of ['personnages', 'decors']) fs.mkdirSync(path.join(root, LIB, d), { recursive: true });
+    // Dossier partagé indisponible (Google Drive pour ordinateur pas encore démarré, disque absent) : l'appli démarre quand même
+    try {
+      fs.mkdirSync(root, { recursive: true });
+      for (const d of ['personnages', 'decors']) fs.mkdirSync(path.join(root, LIB, d), { recursive: true });
+    } catch (_) { /* signalé dans l'appli : « dossier introuvable » */ }
   }
 
   epTag(ep) { return (ep.kind === 'histoire' ? 'Hist' : ep.kind === 'astuce' ? 'Astuce' : 'Ep') + (ep.num || '?'); }
@@ -28,7 +31,8 @@ class Store {
 
   list() {
     const out = [];
-    for (const d of fs.readdirSync(this.root, { withFileTypes: true })) {
+    let dirs = []; try { dirs = fs.readdirSync(this.root, { withFileTypes: true }); } catch (_) { return out; }
+    for (const d of dirs) {
       if (!d.isDirectory() || d.name.startsWith('_')) continue;
       const f = path.join(this.root, d.name, EP_FILE);
       try { const ep = JSON.parse(fs.readFileSync(f, 'utf8')); ep._dir = path.join(this.root, d.name); out.push(ep); } catch (_) {}
