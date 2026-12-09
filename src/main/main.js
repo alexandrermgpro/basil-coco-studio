@@ -36,7 +36,7 @@ if (process.env.BC_USERDATA) app.setPath('userData', process.env.BC_USERDATA);
 try { let cp = true; try { cp = JSON.parse(fs.readFileSync(settingsFile(), 'utf8')).compat !== false; } catch (_) {} if (cp) { app.disableHardwareAcceleration(); app.commandLine.appendSwitch('disable-gpu'); app.commandLine.appendSwitch('disable-gpu-compositing'); } } catch (_) {}
 // Une seule instance de l'appli
 if (!app.requestSingleInstanceLock()) app.quit();
-app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+app.on('second-instance', () => { try { if (!win || win.isDestroyed()) { if (app.isReady()) createWindow(); return; } if (win.isMinimized()) win.restore(); win.show(); win.focus(); } catch (_) {} });
 
 // Fichiers du dossier partagé affichés dans l'interface : bcfile://…
 protocol.registerSchemesAsPrivileged([{ scheme: 'bcfile', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, bypassCSP: true } }]);
