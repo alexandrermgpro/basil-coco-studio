@@ -168,6 +168,10 @@
 
     // ---- 1 · L'idée (repliée sous le storyboard quand il existe déjà)
     const astuce = k === 'astuce';
+    const sr = S.search && S.search.epId === e.id ? S.search : { list: [], q: '', busy: false };
+    const searchBox = '<div class="glass pad col" style="gap:10px"><div class="row" style="justify-content:space-between"><h3>🔎 Chercher ' + (astuce ? 'une astuce' : k === 'recette' ? 'une recette' : 'une histoire') + '</h3><span class="tiny muted">ChatGPT te propose 8 idées, tu choisis</span></div>' +
+      '<div class="row" style="gap:8px;flex-wrap:nowrap"><input type="text" id="searchQ" style="flex:1;min-width:0" placeholder="' + (astuce ? 'Ex. astuces citron, œufs, pâtisserie… (vide = les plus virales du moment)' : k === 'recette' ? 'Ex. cookies, tarte aux pommes… (vide = les plus virales du moment)' : 'Ex. un gâteau qui s\'échappe… (vide = surprends-moi)') + '" value="' + esc(sr.q || '') + '"><button class="btn gold" data-act="search"' + (sr.busy ? ' disabled' : '') + '>' + (sr.busy ? '<span class="spin"></span> Recherche…' : '🔎 Chercher') + '</button></div>' +
+      (sr.list.length ? '<div class="col" style="gap:8px">' + sr.list.map((x, i) => '<div class="glass pad col" style="gap:4px;background:rgba(255,255,255,.03)"><b>' + esc(x.title) + '</b><span class="small">' + esc(x.summary) + '</span>' + (x.why ? '<span class="tiny muted">⭐ ' + esc(x.why) + '</span>' : '') + '<div class="row"><button class="btn sm gold" data-act="searchPick" data-i="' + i + '">✓ Choisir cette idée</button></div></div>').join('') + '<div class="row"><button class="btn sm ghost" data-act="search" data-more="1"' + (sr.busy ? ' disabled' : '') + '>↻ 8 autres idées</button></div></div>' : '') + '</div>';
     const lab = (t) => '<span class="tiny muted" style="font-weight:800;letter-spacing:.06em">' + t + '</span>';
     let pitch = '<div class="pitch"><div class="glass pad col">' +
       '<div class="row" style="justify-content:space-between"><h3>1 · L\'idée</h3><div class="seg" id="kindSeg">' + Object.entries(P.KINDS).map(([kk, x]) => '<button data-kind="' + kk + '" class="' + (k === kk ? 'on' : '') + '">' + x.icon + ' ' + x.label + '</button>').join('') + '</div></div>' +
@@ -188,6 +192,7 @@
       pitch += '<h3>' + (astuce ? '💡 L\'astuce' : '📖 L\'histoire') + '</h3><label class="f">' + (astuce ? 'L\'astuce, en une ou deux phrases' : 'L\'idée de départ') + '<textarea id="epSteps" rows="7" placeholder="' + (astuce ? 'Ex. Pour peler une tomate : 20 s dans l\'eau bouillante, puis dans l\'eau glacée, la peau s\'enlève toute seule.' : '') + '">' + esc(e.steps || '') + '</textarea></label>';
     }
     pitch += '</div></div>';
+    pitch = searchBox + pitch;
     pitch += ideasBoard(e);
 
     // ---- frise + carrousel 3D
@@ -583,6 +588,24 @@
       switch (d.act) {
         case 'newEp': return newEpModal();
         case 'genSb': return genStoryboard();
+        case 'search': {
+          const q = (($('#searchQ') || {}).value || '').trim(); const more = d.more === '1';
+          const cur = S.search && S.search.epId === e.id ? S.search : { epId: e.id, list: [], seen: [] };
+          S.search = { epId: e.id, q, list: more ? cur.list : [], seen: cur.seen || [], busy: true }; soft();
+          try {
+            const L = P.parseSearch(await ask(P.searchPrompt(e.kind, q, S.search.seen.slice(-16)), 'Recherche d\'idées', 'search', 6)).slice(0, 8);
+            if (!L.length) throw new Error('Aucune idée dans la réponse de ChatGPT');
+            S.search = { epId: e.id, q, list: L, seen: S.search.seen.concat(L.map(x => x.title)), busy: false };
+          } catch (x) { S.search.busy = false; err(x); }
+          return soft();
+        }
+        case 'searchPick': {
+          const it = (S.search && S.search.list || [])[Number(d.i)]; if (!it) return;
+          const body = it.summary;
+          if (e.kind === 'recette') await patch({ title: it.title, steps: body, ideas: [], ideaPick: null }, true); else await patch({ title: it.title, steps: body, ideas: [], ideaPick: null }, true);
+          S.search = null; toast('Idée choisie ✓ · ChatGPT écrit le storyboard…'); soft();
+          setTimeout(() => { const b = document.querySelector('[data-act="ideas"]'); if (b && !b.disabled) b.click(); }, 400); return;
+        }
         case 'ideas': {
           if (S.busy.ideas) return;
           S.busy.ideas = true; soft();

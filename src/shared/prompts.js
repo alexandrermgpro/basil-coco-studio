@@ -130,7 +130,7 @@
   const placeholder = (t) => /^(titre court|…|\.\.\.|ce qu'on voit.*|une ligne.*)$/i.test(String(t || '').trim());
   /** Isole la réponse : du DERNIER repère de format jusqu'à la fin (le texte peut venir de toute la page). */
   function cut(kind, text) {
-    const t = clean(text); const marks = { proposals: /=== *PROPOSITION *1\b/gi, hooks: /=== *HOOK *1\b/gi, storyboard: /(TITRE *:|=== *SC[ÈE]NE *1\b)/gi, clip: /=== *SC[ÈE]NE *\d+/gi, publish: /=== *PUBLICATION\b/gi }[kind];
+    const t = clean(text); const marks = { proposals: /=== *PROPOSITION *1\b/gi, hooks: /=== *HOOK *1\b/gi, storyboard: /(TITRE *:|=== *SC[ÈE]NE *1\b)/gi, clip: /=== *SC[ÈE]NE *\d+/gi, publish: /=== *PUBLICATION\b/gi, search: /=== *ID[ÉE]E *1\b/gi }[kind];
     let out = t;
     if (marks) { let idx = -1, m; while ((m = marks.exec(t))) idx = m.index; if (idx >= 0) out = t.slice(idx); }
     return stripUi(out);
@@ -150,6 +150,7 @@
       if (kind === 'proposals') { const L = parseProposals(text); return L.length >= (n || 3) && L[L.length - 1].scenes.length >= 3 && !L.some(x => placeholder(x.title) || x.scenes.some(placeholder)); }
       if (kind === 'hooks') { const L = parseHooks(text); return L.length >= 3 && !!L[2].grok && !L.some(x => /^…$/.test(x.image) || placeholder(x.title)); }
       if (kind === 'publish') { const r = parsePublish(text); return !!r.title && r.description.length >= 40 && (r.description.match(/#/g) || []).length >= 5 && !/^…$/.test(r.title); }
+      if (kind === 'search') { const L = parseSearch(text); return L.length >= (n || 6) && !L.some(x => /^…$|^un titre court/i.test(x.title)); }
       if (kind === 'vo') return Object.keys(parseShortVo(text)).length >= (n || 1);
       if (kind === 'clip') { const c = parseClip(text); return !!(c.image && c.grok) && !/^l'image de départ, en français/i.test(c.image) && !/^0–2s: …/.test(c.grok); }
     } catch (_) {}
@@ -332,6 +333,30 @@
 
   /** Idées de vidéos (pour être aiguillé) : chaque idée = un hook qui tabasse. */
   /** Propositions écrites : 3 histoires (ou 3 astuces), scène par scène, à partir de la recette. */
+  // ---- Recherche d'idées (astuces, recettes, histoires) directement dans l'appli
+  function searchPrompt(kind, query, seen) {
+    const what = { astuce: 'ASTUCES DE CUISINE', recette: 'RECETTES', histoire: 'IDÉES D\'HISTOIRES drôles et tendres liées à la cuisine' }[kind] || 'IDÉES';
+    const resume = { astuce: 'l\'astuce expliquée précisément en 1 à 2 phrases (quoi faire, combien de temps, pourquoi ça marche)', recette: 'la recette en 1 à 2 phrases (les ingrédients clés et le résultat qui donne envie)', histoire: 'l\'idée de départ en 1 à 2 phrases (le problème drôle ou touchant)' }[kind] || 'l\'idée en 1 à 2 phrases';
+    return [
+      'Tu aides le studio « Basil et Coco » (vidéos verticales de 30 s pour TikTok / Reels, public international, cuisine) à trouver quoi tourner.',
+      'Cherche (tu peux utiliser le web) et propose 8 ' + what + (query ? ' sur ce thème : « ' + query + ' »' : ' qui marchent bien en ce moment sur TikTok et Instagram') + '.',
+      kind === 'astuce' ? 'Chaque astuce doit être VRAIE, utile, surprenante, simple à montrer en images (un geste, un avant/après) et compréhensible sans parler.' : kind === 'recette' ? 'Chaque recette doit être vraie, faisable en vidéo courte et visuelle (textures, gestes, résultat appétissant).' : 'Chaque histoire doit être visuelle, drôle ou tendre, avec un problème clair dès la première seconde.',
+      seen && seen.length ? 'Évite ces idées déjà proposées : ' + seen.join(' ; ') : '',
+      '',
+      'Réponds en TEXTE, exactement dans ce format, sans rien d\'autre :',
+      '=== IDEE 1', 'TITRE : un titre court et accrocheur, en français', 'RESUME : ' + resume, 'POURQUOI : pourquoi ça fera réagir ou être partagé (1 phrase)',
+      '=== IDEE 2', '(…même format jusqu\'à IDEE 8)'
+    ].filter(x => x !== '').join('\n');
+  }
+  function parseSearch(text) {
+    const out = []; const parts = String(text || '').split(/=== *ID[ÉE]E *\d+ *\n?/i).slice(1);
+    for (const b of parts) {
+      const g = (k, nxt) => { const m = b.match(new RegExp('(?:^|\\n)\\s*' + k + ' *:\\s*([\\s\\S]*?)(?=\\n\\s*(?:' + nxt + ') *:|$)', 'i')); return m ? m[1].trim().replace(/\s*\n\s*/g, ' ') : ''; };
+      const it = { title: g('TITRE', 'RESUME|R[ÉE]SUM[ÉE]|POURQUOI'), summary: g('R[ÉE]SUM[ÉE]', 'POURQUOI|TITRE'), why: g('POURQUOI', 'TITRE|RESUME') };
+      if (it.title && it.summary) out.push(it);
+    }
+    return out;
+  }
   function ideasPrompt(ep, seen, refine, prev) {
     const N = nClips(ep), kind = KINDS[ep.kind] || KINDS.recette, astuce = ep.kind === 'astuce';
     const drama = DRAMAS[ep.drama] || DRAMAS.auto;
@@ -488,6 +513,6 @@
 
   const NO_SEARCH = 'IMPORTANT : ne fais AUCUNE recherche sur internet et n\'utilise aucun outil. Réponds tout de suite, directement, uniquement dans le format demandé, sans rien avant ni après.';
   const withNS = (f) => function () { return f.apply(null, arguments) + '\n\n' + NO_SEARCH; };
-  const api = { DURATIONS, durations, CLIP_SEC, CHARACTERS, GENDER, DECOR, STYLE, KINDS, DRAMAS, HOOKS, VOICES, TONES, hooksPrompt: withNS(hooksPrompt), INTENSITY, nClips, totalSec, tc, storyboardPrompt: withNS(storyboardPrompt), ideasPrompt: withNS(ideasPrompt), montagePrompt, publishPrompt: withNS(publishPrompt), parsePublish, coverPrompt, clipRewritePrompt: withNS(clipRewritePrompt), reviewPrompt: withNS(reviewPrompt), imagePrompt, grokPrompt, parseJson, normClip, checkClip, parseBlocks, parseStoryboard, parseProposals, parseHooks, parseClip, complete, cut, stripUi, shortenVoPrompt: withNS(shortenVoPrompt), parseShortVo, voTooLong };
+  const api = { searchPrompt, parseSearch, DURATIONS, durations, CLIP_SEC, CHARACTERS, GENDER, DECOR, STYLE, KINDS, DRAMAS, HOOKS, VOICES, TONES, hooksPrompt: withNS(hooksPrompt), INTENSITY, nClips, totalSec, tc, storyboardPrompt: withNS(storyboardPrompt), ideasPrompt: withNS(ideasPrompt), montagePrompt, publishPrompt: withNS(publishPrompt), parsePublish, coverPrompt, clipRewritePrompt: withNS(clipRewritePrompt), reviewPrompt: withNS(reviewPrompt), imagePrompt, grokPrompt, parseJson, normClip, checkClip, parseBlocks, parseStoryboard, parseProposals, parseHooks, parseClip, complete, cut, stripUi, shortenVoPrompt: withNS(shortenVoPrompt), parseShortVo, voTooLong };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.BCPrompts = api;
 })(typeof window !== 'undefined' ? window : globalThis);
