@@ -129,22 +129,29 @@ class GrokAutomation {
   }
   async _sendAndWait(c) {
     const url0 = await this._ev(`return location.href`);
+    // vidéos déjà présentes avant l'envoi : une vidéo nouvelle est forcément la nôtre, même si son adresse ne contient pas l'identifiant
+    const before = await this._ev(`return [...document.querySelectorAll('video')].map(x => x.currentSrc || x.src || '').filter(Boolean)`).catch(() => []);
     await this._ev(`click(btn('Valider')); return 1`);
     let postId = '';
     for (let k = 0; k < 50; k++) { this._chk(); const u = await this._ev(`return location.href`); const m = u.match(/imagine\/post\/([0-9a-f-]+)/); if (m && u !== url0) { postId = m[1]; break; } if (k === 10 || k === 24) await this._ev(`click(btn('Valider')); return 1`).catch(() => {}); if (k % 3 === 2 && await this._rateLimited()) { const er = new Error('Grok demande de ralentir (trop de demandes)'); er.rate = true; throw er; } await sleep(500); }
     if (!postId) throw new Error('Grok n\'a pas pris la demande (envoi sans effet)');
     this._emit({ step: 'Grok génère la vidéo…' });
-    const end = Date.now() + 8 * 60000;
+    const end = Date.now() + 8 * 60000; let looseN = 0;
     while (Date.now() < end) {
       this._chk();
       const s = await this._ev(`
         const body = document.body.innerText || '';
-        const v = [...document.querySelectorAll('video')].find(x => (x.currentSrc || x.src || '').indexOf(${JSON.stringify(postId)}) >= 0 && x.videoWidth > 0 && x.duration > 1);
+        const old = ${JSON.stringify(before)};
+        const vids = [...document.querySelectorAll('video')];
+        const v = vids.find(x => (x.currentSrc || x.src || '').indexOf(${JSON.stringify(postId)}) >= 0 && x.videoWidth > 0 && x.duration > 1) || vids.find(x => { const u = x.currentSrc || x.src || ''; return /^https?:/.test(u) && old.indexOf(u) < 0 && x.videoWidth > 0 && x.duration > 1; });
+        const loose = vids.find(x => { const u = x.currentSrc || x.src || ''; return /^https?:/.test(u) && (u.indexOf(${JSON.stringify(postId)}) >= 0 || old.indexOf(u) < 0); });
         const gen = /Génération en cours|Generating/i.test(body);
         const bad = /(contenu mod[ée]r[ée]|content moderated|ne peut pas|impossible de g[ée]n[ée]rer|r[ée]essayer plus tard|try again later)/i.test(body.slice(0, 4000));
         const pct = (body.match(/Génération en cours\\s*(\\d+)%/) || [])[1] || '';
-        return { src: v ? (v.currentSrc || v.src) : '', gen, bad: !v && !gen && bad, pct };`);
+        return { src: v ? (v.currentSrc || v.src) : '', loose: loose ? (loose.currentSrc || loose.src) : '', gen, bad: !v && !gen && bad, pct };`);
       if (s.src && !s.gen) return s.src;
+      // la vidéo existe mais la page ne l'a pas encore « chargée » (onglet masqué) : après 20 s sans génération, on prend son adresse telle quelle
+      if (!s.src && s.loose && !s.gen) { looseN++; if (looseN >= 14) return s.loose; } else looseN = 0;
       if (!s.src && !s.gen && await this._rateLimited()) { const er = new Error('Grok demande de ralentir (trop de demandes)'); er.rate = true; throw er; }
       if (s.bad) throw new Error('Grok a refusé ou échoué cette vidéo (modération ou erreur)');
       if (s.pct) this._emit({ step: 'Grok génère la vidéo… ' + s.pct + ' %', pct: Number(s.pct) });

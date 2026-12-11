@@ -410,6 +410,15 @@ function registerIpc() {
     grokAuto.run(items).then(rep => send('video:done', rep)).catch(e => send('video:done', { error: e.message }));
     return { queued: false };
   });
+  // Secours : prend la vidéo actuellement affichée dans le panneau Grok et la range comme proposition de la scène i
+  handle('video:grab', async (wcId, epId, i) => {
+    const wc = gptWc(wcId); const ep = store.find(epId); if (!ep) throw new Error('Épisode introuvable');
+    const u = await wc.executeJavaScript(`(() => { const v = [...document.querySelectorAll('video')].map(x => ({ u: x.currentSrc || x.src || '', w: x.videoWidth || 0, d: x.duration || 0, vis: x.getBoundingClientRect().height })).filter(x => /^https?:/.test(x.u)); v.sort((a, b) => (b.w > 0) - (a.w > 0) || b.vis - a.vis); return v[0] ? v[0].u : ''; })()`);
+    if (!u) throw new Error('Aucune vidéo affichée dans le panneau Grok : ouvre la vidéo terminée dans Grok, puis réessaie');
+    const buf = await driverFor(wc, 'https://grok.com/').fetchVideo(u);
+    if (!buf || buf.length < 20000) throw new Error('La vidéo trouvée est vide ou incomplète');
+    const f = store.addClipCandidate(ep, i, buf); send('video:new', { epId, i, file: f }); return f;
+  });
   handle('video:stop', () => grokAuto && grokAuto.stop());
   handle('video:keep', (epId, i, file) => { const ep = store.find(epId); return store.keepClip(ep, i, file); });
   handle('img:keep', (epId, i, file) => { const ep = store.find(epId); return store.keep(ep, i, file); });
