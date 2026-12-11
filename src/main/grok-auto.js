@@ -131,7 +131,7 @@ class GrokAutomation {
     const url0 = await this._ev(`return location.href`);
     await this._ev(`click(btn('Valider')); return 1`);
     let postId = '';
-    for (let k = 0; k < 50; k++) { this._chk(); const u = await this._ev(`return location.href`); const m = u.match(/imagine\/post\/([0-9a-f-]+)/); if (m && u !== url0) { postId = m[1]; break; } if (k === 10 || k === 24) await this._ev(`click(btn('Valider')); return 1`).catch(() => {}); await sleep(500); }
+    for (let k = 0; k < 50; k++) { this._chk(); const u = await this._ev(`return location.href`); const m = u.match(/imagine\/post\/([0-9a-f-]+)/); if (m && u !== url0) { postId = m[1]; break; } if (k === 10 || k === 24) await this._ev(`click(btn('Valider')); return 1`).catch(() => {}); if (k % 3 === 2 && await this._rateLimited()) { const er = new Error('Grok demande de ralentir (trop de demandes)'); er.rate = true; throw er; } await sleep(500); }
     if (!postId) throw new Error('Grok n\'a pas pris la demande (envoi sans effet)');
     this._emit({ step: 'Grok génère la vidéo…' });
     const end = Date.now() + 8 * 60000;
@@ -145,6 +145,7 @@ class GrokAutomation {
         const pct = (body.match(/Génération en cours\\s*(\\d+)%/) || [])[1] || '';
         return { src: v ? (v.currentSrc || v.src) : '', gen, bad: !v && !gen && bad, pct };`);
       if (s.src && !s.gen) return s.src;
+      if (!s.src && !s.gen && await this._rateLimited()) { const er = new Error('Grok demande de ralentir (trop de demandes)'); er.rate = true; throw er; }
       if (s.bad) throw new Error('Grok a refusé ou échoué cette vidéo (modération ou erreur)');
       if (s.pct) this._emit({ step: 'Grok génère la vidéo… ' + s.pct + ' %', pct: Number(s.pct) });
       await sleep(1500);
@@ -152,6 +153,13 @@ class GrokAutomation {
     throw new Error('Grok met trop de temps (plus de 8 min)');
   }
 
+  async _rateLimited() {
+    return !!(await this._ev(`return /trop de (demandes|requêtes|générations)|too many (requests|generations)|rate limit|ralentis|slow down|limite de (débit|taux)|reached .*limit/i.test((document.body.innerText || '').slice(0, 6000))`).catch(() => false));
+  }
+  /** Pause qui reste arrêtable et qui affiche le compte à rebours */
+  async _wait(sec, label) {
+    for (let r = sec; r > 0 && !this.state.stopped; r -= 2) { this._emit({ step: label + ' · ' + r + ' s' }); await sleep(2000); }
+  }
   async run(items) {
     this._queue = items.map(c => ({ ...c, state: 'attente' }));
     this.state = { running: true, stopped: false, step: 'démarrage', done: 0, total: this._queue.length, queue: [] };
@@ -161,7 +169,7 @@ class GrokAutomation {
     try {
       for (let k = 0; k < this._queue.length && !this.state.stopped; k++) {
         const c = this._queue[k]; c.state = 'en cours'; this._emit({ step: c.label + ' · ouverture de Grok', done: k, pct: 0 });
-        let lastErr = null;
+        let lastErr = null; let rateTries = 0;
         for (let attempt = 0; attempt < 2 && !this.state.stopped; attempt++) {
           try {
             await this._open();
@@ -175,8 +183,14 @@ class GrokAutomation {
             await this.saveVideo(c, video);
             this._ev(`document.querySelectorAll('video,audio').forEach(v => { v.muted = true; try { v.pause(); } catch (_) {} }); return 1`).catch(() => {});
             c.state = 'faite'; report.ok++; lastErr = null; break;
-          } catch (e) { lastErr = e; if (this.state.stopped) break; this._emit({ step: c.label + ' · ' + e.message + ' · nouvel essai' }); await sleep(2000); }
+          } catch (e) {
+            lastErr = e; if (this.state.stopped) break;
+            // Grok demande de ralentir : on attend de plus en plus longtemps, sans compter ça comme un échec
+            if (e.rate && rateTries < 4) { rateTries++; attempt--; await this._wait(60 * rateTries, c.label + ' · Grok demande de ralentir : pause'); continue; }
+            this._emit({ step: c.label + ' · ' + e.message + ' · nouvel essai' }); await sleep(2000);
+          }
         }
+        if (c.state === 'faite' && k < this._queue.length - 1 && !this.state.stopped) await this._wait(8 + Math.floor(Math.random() * 5), 'Vidéo ' + (k + 1) + ' reçue ✓ · petite pause avant la suivante');
         if (lastErr && c.state !== 'faite') { c.state = this.state.stopped ? 'annulée' : 'échec'; report.failed.push({ id: c.id, i: c.i, error: lastErr.message }); }
         this._emit({ done: k + 1 });
       }

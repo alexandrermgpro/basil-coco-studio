@@ -627,9 +627,9 @@ app.whenReady().then(() => {
         if (!m[1] && m[2]) { start = Math.max(0, size - parseInt(m[2], 10)); end = size - 1; }
         end = Math.min(end, size - 1); if (start > end) return new Response('', { status: 416, headers: { 'Content-Range': 'bytes */' + size } });
         const stream = fs.createReadStream(p, { start, end });
-        return new Response(require('stream').Readable.toWeb(stream), { status: 206, headers: { 'Content-Type': mime, 'Accept-Ranges': 'bytes', 'Content-Length': String(end - start + 1), 'Content-Range': 'bytes ' + start + '-' + end + '/' + size } });
+        return new Response(require('stream').Readable.toWeb(stream), { status: 206, headers: { 'Content-Type': mime, 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store', 'Content-Length': String(end - start + 1), 'Content-Range': 'bytes ' + start + '-' + end + '/' + size } });
       }
-      return new Response(require('stream').Readable.toWeb(fs.createReadStream(p)), { status: 200, headers: { 'Content-Type': mime, 'Accept-Ranges': 'bytes', 'Content-Length': String(size) } });
+      return new Response(require('stream').Readable.toWeb(fs.createReadStream(p)), { status: 200, headers: { 'Content-Type': mime, 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store', 'Content-Length': String(size) } });
     } catch (e) { return new Response('introuvable', { status: 404 }); }
   });
   // Les pages ChatGPT et Grok restent muettes : on n'entend que les aperçus de l'appli

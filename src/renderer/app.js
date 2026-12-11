@@ -6,7 +6,10 @@
   const $ = (s, r) => (r || document).querySelector(s);
   const $$ = (s, r) => [...(r || document).querySelectorAll(s)];
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const src = (p) => p ? (bc.fileUrl ? bc.fileUrl(p) : 'bcfile://f/?p=' + encodeURIComponent(p)) : '';
+  // Un fichier remplacé garde le même nom : on ajoute un numéro de version pour que l'aperçu se recharge
+  const VER = {};
+  const bump = (p) => { if (p) VER[p] = Date.now(); };
+  const src = (p) => p ? (bc.fileUrl ? bc.fileUrl(p) : 'bcfile://f/?p=' + encodeURIComponent(p)) + (VER[p] ? '&v=' + VER[p] : '') : '';
 
   const TABS = [
     { k: 'episodes', t: 'Épisodes', ic: '🎬' },
@@ -570,7 +573,7 @@
       if (d.regen != null) return regenImg(Number(d.regen));
       if (d.ckeep) { const cv = (S.media && S.media.cover) || { candidates: [] }; const others = (cv.candidates || []).filter(f => f !== d.ckeep); await bc.keep(e.id, 99, d.ckeep); for (const f of others) { try { await bc.discard(f); } catch (_) {} } await loadMedia(); toast('Couverture gardée ✓'); return soft(); }
       if (d.cppub) { const p = e.pub || {}; return copy(d.cppub === 'all' ? [p.title, '', p.description].join('\n') : d.cppub === 'pubTitle' ? p.title : d.cppub === 'pubDesc' ? p.description : p.hashtags); }
-      if (d.vkeep != null) { const k = Number(d.vkeep); const others = ((S.media && S.media.clips[k]) || { clipCands: [] }).clipCands.filter(f => f !== d.f); await bc.keepVideo(e.id, k, d.f); for (const f of others) { try { await bc.discard(f); } catch (_) {} } await loadMedia(); toast('Clip gardé ✓'); return soft(); }
+      if (d.vkeep != null) { const k = Number(d.vkeep); const others = ((S.media && S.media.clips[k]) || { clipCands: [] }).clipCands.filter(f => f !== d.f); const kr = await bc.keepVideo(e.id, k, d.f); bump(kr); for (const f of others) { try { await bc.discard(f); } catch (_) {} } await loadMedia(); toast('Clip gardé ✓'); return soft(); }
       if (d.vregen != null) return regenVid(Number(d.vregen));
       if (d.grab != null) { ev.stopPropagation(); const id = wvId('chatgpt'); if (!id) return toast('Ouvre ChatGPT dans le panneau'); try { await bc.grabImage(id, e.id, Number(d.grab)); await loadMedia(); toast('Image récupérée ✓'); return soft(); } catch (x) { return toast(x.message); } }
       if (d.imp != null) { await bc.importImage(e.id, Number(d.imp)); await loadMedia(); return soft(); }
@@ -579,7 +582,7 @@
       if (d.showimg) return lightbox(d.showimg);
       if (d.target != null) { S.grokTarget = { epId: e.id, i: Number(d.target) }; await bc.grokTarget(S.grokTarget); toast('Clip ' + (Number(d.target) + 1) + ' ciblé : télécharge la vidéo depuis Grok'); return soft(); }
       if (d.cpgrok != null) return copy(P.grokPrompt(e, Number(d.cpgrok)));
-      if (d.impclip != null) { await bc.importClip(e.id, Number(d.impclip)); await loadMedia(); return soft(); }
+      if (d.impclip != null) { const r = await bc.importClip(e.id, Number(d.impclip)); bump(r); const mm = S.media && S.media.clips[Number(d.impclip)]; if (mm && mm.clip) bump(mm.clip); await loadMedia(); const m2 = S.media && S.media.clips[Number(d.impclip)]; if (m2 && m2.clip) bump(m2.clip); return soft(); }
       if (d.delclip) { await bc.removeClip(d.delclip); await loadMedia(); return soft(); }
       if (d.libadd) { await bc.libAdd(d.libadd); await loadLib(); return soft(); }
       if (d.librm) { await bc.libRemove(d.librm); await loadLib(); return soft(); }
@@ -758,7 +761,7 @@
     const e = ep();
     for (let i = 0; i < (e.clips || []).length; i++) {
       const m = (S.media && S.media.clips[i]) || { clipCands: [] };
-      if (!m.clip && (m.clipCands || []).length) { const last = m.clipCands[m.clipCands.length - 1]; await bc.keepVideo(e.id, i, last); for (const f of m.clipCands.slice(0, -1)) { try { await bc.discard(f); } catch (_) {} } }
+      if (!m.clip && (m.clipCands || []).length) { const last = m.clipCands[m.clipCands.length - 1]; bump(await bc.keepVideo(e.id, i, last)); for (const f of m.clipCands.slice(0, -1)) { try { await bc.discard(f); } catch (_) {} } }
     }
     await loadMedia();
   }
