@@ -287,7 +287,7 @@ function registerIpc() {
   handle('app:info', () => ({ version: app.getVersion(), root: settings.root, rootOk: (() => { try { return fs.existsSync(settings.root); } catch (_) { return false; } })(), settings, chatUrl: process.env.BC_CHAT_URL || settings.chatUrl || 'https://chatgpt.com/', grokUrl: process.env.BC_GROK_URL || 'https://grok.com/imagine' }));
   handle('settings:set', (patch) => { Object.assign(settings, patch || {}); saveSettings(); if (patch && patch.root) store.setRoot(settings.root); return settings; });
   handle('app:compat', (on) => { settings.compat = !!on; saveSettings(); setTimeout(() => { app.relaunch(); app.exit(0); }, 400); return true; });
-  handle('root:retry', () => { store.setRoot(settings.root); try { return fs.existsSync(settings.root); } catch (_) { return false; } });
+  handle('root:retry', () => { store.setRoot(settings.root); try { for (const e of store.list()) store.writePublication(e); } catch (_) {} try { return fs.existsSync(settings.root); } catch (_) { return false; } });
   handle('settings:pickRoot', async () => {
     const r = await dialog.showOpenDialog(win, { title: 'Dossier partagé de Basil et Coco Studio', properties: ['openDirectory', 'createDirectory'], defaultPath: settings.root });
     if (r.canceled || !r.filePaths[0]) return null;
@@ -624,6 +624,8 @@ app.whenReady().then(() => {
   app.userAgentFallback = app.userAgentFallback.replace(/\s(Electron|basil-coco-studio|Basil et Coco Studio)\/\S+/gi, '');
   loadSettings();
   store = new Store(settings.root); store.localDir = path.join(app.getPath('userData'), 'local');
+  // Au démarrage : met à jour le fichier PUBLICATION et la couverture de tous les épisodes déjà faits
+  setTimeout(() => { try { for (const e of store.list()) { try { store.writePublication(e); } catch (_) {} } } catch (_) {} }, 4000);
   protocol.handle('bcfile', (req) => {
     const u = new URL(req.url); const p = decodeURIComponent(u.searchParams.get('p') || '');
     if (!p || !(path.resolve(p).startsWith(path.resolve(settings.root)) || path.resolve(p).startsWith(path.resolve(path.join(app.getPath('userData'), 'montages-a-valider'))))) return new Response('interdit', { status: 403 });
