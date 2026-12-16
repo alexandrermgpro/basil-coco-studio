@@ -131,19 +131,35 @@ class GrokAutomation {
     const url0 = await this._ev(`return location.href`);
     // vidéos déjà présentes avant l'envoi : une vidéo nouvelle est forcément la nôtre, même si son adresse ne contient pas l'identifiant
     const before = await this._ev(`return [...document.querySelectorAll('video')].map(x => x.currentSrc || x.src || '').filter(Boolean)`).catch(() => []);
+    const want = String(c.prompt || '').replace(/\s+/g, ' ').trim().slice(0, 24);
     await this._ev(`click(btn('Valider')); return 1`);
-    let postId = '';
-    for (let k = 0; k < 50; k++) { this._chk(); const u = await this._ev(`return location.href`); const m = u.match(/imagine\/post\/([0-9a-f-]+)/); if (m && u !== url0) { postId = m[1]; break; } if (k === 10 || k === 24) await this._ev(`click(btn('Valider')); return 1`).catch(() => {}); if (k % 3 === 2 && await this._rateLimited()) { const er = new Error('Grok demande de ralentir (trop de demandes)'); er.rate = true; throw er; } await sleep(500); }
+    let postId = ''; let reclicked = false;
+    // UNE seule demande par vidéo : on ne re-clique jamais « Valider » tant que Grok peut encore être en train de la prendre en compte
+    for (let k = 0; k < 90; k++) {
+      this._chk();
+      const u = await this._ev(`return location.href`); const m = u.match(/imagine\/post\/([0-9a-f-]+)/);
+      if (m && u !== url0) { postId = m[1]; break; }
+      if (k % 4 === 3 && await this._rateLimited()) { const er = new Error('Grok demande de ralentir (trop de demandes)'); er.rate = true; throw er; }
+      // Re-clic unique, seulement après 30 s, si le texte est toujours dans la zone de saisie et qu'aucune génération n'a démarré
+      if (!reclicked && k === 60) {
+        const still = await this._ev(`const t = (ed() && ed().innerText || '').replace(/\\s+/g, ' '); const gen = /Génération en cours|Generating/i.test(document.body.innerText || ''); return !gen && t.indexOf(${JSON.stringify(want)}) >= 0`).catch(() => false);
+        if (still) { reclicked = true; await this._ev(`click(btn('Valider')); return 1`).catch(() => {}); }
+      }
+      await sleep(500);
+    }
     if (!postId) throw new Error('Grok n\'a pas pris la demande (envoi sans effet)');
+    c._sent = true;
     this._emit({ step: 'Grok génère la vidéo…' });
-    const end = Date.now() + 8 * 60000; let looseN = 0;
+    const t0 = Date.now(); const end = t0 + 8 * 60000; let looseN = 0;
     while (Date.now() < end) {
       this._chk();
+      const late = Date.now() - t0 > 120000;
       const s = await this._ev(`
+        const late = ${late};
         const body = document.body.innerText || '';
         const old = ${JSON.stringify(before)};
         const vids = [...document.querySelectorAll('video')];
-        const v = vids.find(x => (x.currentSrc || x.src || '').indexOf(${JSON.stringify(postId)}) >= 0 && x.videoWidth > 0 && x.duration > 1) || vids.find(x => { const u = x.currentSrc || x.src || ''; return /^https?:/.test(u) && old.indexOf(u) < 0 && x.videoWidth > 0 && x.duration > 1; });
+        const v = vids.find(x => (x.currentSrc || x.src || '').indexOf(${JSON.stringify(postId)}) >= 0 && x.videoWidth > 0 && x.duration > 1) || (late ? vids.find(x => { const u = x.currentSrc || x.src || ''; return /^https?:/.test(u) && old.indexOf(u) < 0 && x.videoWidth > 0 && x.duration > 1; }) : null);
         const loose = vids.find(x => { const u = x.currentSrc || x.src || ''; return /^https?:/.test(u) && (u.indexOf(${JSON.stringify(postId)}) >= 0 || old.indexOf(u) < 0); });
         const gen = /Génération en cours|Generating/i.test(body);
         const bad = /(contenu mod[ée]r[ée]|content moderated|ne peut pas|impossible de g[ée]n[ée]rer|r[ée]essayer plus tard|try again later)/i.test(body.slice(0, 4000));
@@ -161,7 +177,8 @@ class GrokAutomation {
   }
 
   async _rateLimited() {
-    return !!(await this._ev(`return /trop de (demandes|requêtes|générations)|too many (requests|generations)|rate limit|ralentis|slow down|limite de (débit|taux)|reached .*limit/i.test((document.body.innerText || '').slice(0, 6000))`).catch(() => false));
+    // On ne regarde que les messages (bulles, alertes, fenêtres), jamais le reste de la page
+    return !!(await this._ev(`const t = [...document.querySelectorAll('[data-sonner-toast], [role=status], [role=alert], [role=alertdialog], [role=dialog], [class*=toast]')].map(e => e.innerText || '').join(' ').slice(0, 3000); return /trop de (demandes|requêtes|générations)|too many (requests|generations)|rate limit|ralentis|slow down|limite de (débit|taux)/i.test(t)`).catch(() => false));
   }
   /** Pause qui reste arrêtable et qui affiche le compte à rebours */
   async _wait(sec, label) {
@@ -178,6 +195,7 @@ class GrokAutomation {
         const c = this._queue[k]; c.state = 'en cours'; this._emit({ step: c.label + ' · ouverture de Grok', done: k, pct: 0 });
         let lastErr = null; let rateTries = 0;
         for (let attempt = 0; attempt < 2 && !this.state.stopped; attempt++) {
+          c._sent = false;
           try {
             await this._open();
             this._emit({ step: c.label + ' · réglages' }); await this._settings();
@@ -192,12 +210,13 @@ class GrokAutomation {
             c.state = 'faite'; report.ok++; lastErr = null; break;
           } catch (e) {
             lastErr = e; if (this.state.stopped) break;
+            if (c._sent && !e.rate) { this._emit({ step: c.label + ' · ' + e.message }); break; } // une génération a déjà démarré : pas de 2e demande (doublons, mauvais ordre)
             // Grok demande de ralentir : on attend de plus en plus longtemps, sans compter ça comme un échec
             if (e.rate && rateTries < 4) { rateTries++; attempt--; await this._wait(60 * rateTries, c.label + ' · Grok demande de ralentir : pause'); continue; }
             this._emit({ step: c.label + ' · ' + e.message + ' · nouvel essai' }); await sleep(2000);
           }
         }
-        if (c.state === 'faite' && k < this._queue.length - 1 && !this.state.stopped) await this._wait(8 + Math.floor(Math.random() * 5), 'Vidéo ' + (k + 1) + ' reçue ✓ · petite pause avant la suivante');
+        if (c.state === 'faite' && k < this._queue.length - 1 && !this.state.stopped) await this._wait(4 + Math.floor(Math.random() * 4), 'Vidéo ' + (k + 1) + ' reçue ✓ · petite pause avant la suivante');
         if (lastErr && c.state !== 'faite') { c.state = this.state.stopped ? 'annulée' : 'échec'; report.failed.push({ id: c.id, i: c.i, error: lastErr.message }); }
         this._emit({ done: k + 1 });
       }
