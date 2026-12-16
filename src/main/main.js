@@ -421,7 +421,7 @@ function registerIpc() {
   });
   handle('video:stop', () => grokAuto && grokAuto.stop());
   handle('video:keep', (epId, i, file) => { const ep = store.find(epId); return store.keepClip(ep, i, file); });
-  handle('img:keep', (epId, i, file) => { const ep = store.find(epId); return store.keep(ep, i, file); });
+  handle('img:keep', (epId, i, file) => { const ep = store.find(epId); const r = store.keep(ep, i, file); if (i === 99) { try { store.writePublication(ep); } catch (_) {} } return r; });
   handle('img:discard', (file) => store.discard(file));
   handle('img:import', async (epId, i) => {
     const r = await dialog.showOpenDialog(win, { title: 'Image du clip ' + (i + 1), filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp'] }], properties: ['openFile'] });
@@ -520,6 +520,7 @@ function registerIpc() {
     const base = path.join(dir, store.dirName(ep)); let dst = base + '.mp4';
     if (fs.existsSync(dst)) fs.renameSync(dst, base + ' (ancien ' + Date.now().toString(36) + ').mp4');
     fs.copyFileSync(file, dst);
+    try { store.writePublication(ep); } catch (_) {}
     for (const f of fs.readdirSync(montCandDir(ep))) { try { fs.unlinkSync(path.join(montCandDir(ep), f)); } catch (_) {} }
     return dst;
   });
@@ -622,7 +623,7 @@ app.whenReady().then(() => {
   // Navigateur Chrome standard partout (Grok, Google et X refusent parfois la connexion depuis une « appli »)
   app.userAgentFallback = app.userAgentFallback.replace(/\s(Electron|basil-coco-studio|Basil et Coco Studio)\/\S+/gi, '');
   loadSettings();
-  store = new Store(settings.root);
+  store = new Store(settings.root); store.localDir = path.join(app.getPath('userData'), 'local');
   protocol.handle('bcfile', (req) => {
     const u = new URL(req.url); const p = decodeURIComponent(u.searchParams.get('p') || '');
     if (!p || !(path.resolve(p).startsWith(path.resolve(settings.root)) || path.resolve(p).startsWith(path.resolve(path.join(app.getPath('userData'), 'montages-a-valider'))))) return new Response('interdit', { status: 403 });

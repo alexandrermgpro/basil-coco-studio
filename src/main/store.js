@@ -66,12 +66,25 @@ class Store {
       if (!fs.existsSync(dir)) { try { fs.renameSync(oldDir, dir); } catch (_) { return this._write(ep, null); } }
     }
     fs.mkdirSync(dir, { recursive: true });
-    for (const d of ['images', 'images/a-valider', 'clips', 'voix', 'montage']) fs.mkdirSync(path.join(dir, d), { recursive: true });
+    for (const d of ['images', 'images/a-valider', 'clips', 'montage']) fs.mkdirSync(path.join(dir, d), { recursive: true });
     const clean = Object.assign({}, ep, { updatedAt: new Date().toISOString() }); delete clean._dir;
     const tmp = path.join(dir, EP_FILE + '.tmp');
     fs.writeFileSync(tmp, JSON.stringify(clean, null, 2)); fs.renameSync(tmp, path.join(dir, EP_FILE));
     clean._dir = dir;
+    try { this.writePublication(clean); } catch (_) {}
     return clean;
+  }
+
+  /** Fichiers prêts pour le téléphone, à la racine de l'épisode : texte à copier-coller et couverture */
+  writePublication(ep) {
+    const dir = ep._dir; if (!dir) return;
+    const pub = ep.pub || {}; const f = path.join(dir, 'PUBLICATION - a copier-coller.txt');
+    if (pub.title || pub.description) {
+      const txt = ['TITRE', '', pub.title || '', '', '', 'DESCRIPTION + HASHTAGS', '', [pub.description || '', pub.hashtags || ''].filter(Boolean).join('\n\n'), ''].join('\n');
+      if (!fs.existsSync(f) || fs.readFileSync(f, 'utf8') !== txt) fs.writeFileSync(f, txt);
+    }
+    const cv = this.kept(ep, 99);
+    if (cv) { const dst = path.join(dir, 'COUVERTURE' + path.extname(cv)); try { if (!fs.existsSync(dst) || fs.statSync(dst).size !== fs.statSync(cv).size) fs.copyFileSync(cv, dst); } catch (_) {} }
   }
 
   remove(id) {
@@ -130,8 +143,9 @@ class Store {
   keepClip(ep, i, file) { const dst = this.setClip(ep, i, file); try { fs.unlinkSync(file); } catch (_) {} return dst; }
 
   // ---------- voix off ----------
-  voPath(ep, i) { return path.join(ep._dir, 'voix', 'clip-' + (i + 1) + '.wav'); }
-  vo(ep, i) { const p = this.voPath(ep, i); return fs.existsSync(p) ? p : null; }
+  // Les voix restent sur le PC (pas dans le Drive) : dossier local, avec l'ancien emplacement en secours
+  voPath(ep, i) { return path.join(this.localDir || ep._dir, 'voix', String(ep.id || 'ep'), 'clip-' + (i + 1) + '.wav'); }
+  vo(ep, i) { const p = this.voPath(ep, i); if (fs.existsSync(p)) return p; const old = path.join(ep._dir, 'voix', 'clip-' + (i + 1) + '.wav'); return fs.existsSync(old) ? old : null; }
   setVo(ep, i, buffer) { const p = this.voPath(ep, i); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, buffer); return p; }
 
   // Réglages communs aux deux PC (la voix choisie, sa vitesse) : dans le dossier partagé
